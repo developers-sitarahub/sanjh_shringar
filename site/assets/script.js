@@ -953,6 +953,11 @@
      STATIC FEATURES (no product data needed)
      ========================================================================== */
 
+  // Reel covers come live from Instagram (/reel-cover/<id>); if one fails, hide it so the card stays clean
+  $$(".reel img").forEach(function (img) {
+    var miss = function () { img.style.visibility = "hidden"; };
+    if (img.complete && !img.naturalWidth) miss(); else img.addEventListener("error", miss);
+  });
   // "Copy @handle" button, so a customer can paste it when tagging us
   $$("[data-copy-handle]").forEach(function (b) {
     b.addEventListener("click", function () {

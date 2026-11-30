@@ -264,8 +264,9 @@
 </section>
 
 <!-- ============ REELS (Instagram) ============ -->
-<!-- Each card shows the reel's cover (assets/reels/<id>.jpg, 720x1280) with our play button and opens
-     the reel on Instagram. To feature another reel, copy one .reel-slot and change the reel id and cover.
+<!-- Each card shows the reel's current cover, fetched live from Instagram through /reel-cover/<id>
+     (nothing stored), with our play button, and opens the reel on Instagram.
+     To feature another reel, copy one .reel-slot and change the reel id (in the link and the image).
      data-order 8 = after the Lookbook (7), before Reviews (9); a "reels.order" / "reels.show" row in
      Wix Homepage Content overrides it. -->
 <section class="x-section x-section--tight reels" data-cms-section="reels" data-order="8">
@@ -279,9 +280,9 @@
     </div>
 
     <div class="reels__grid">
-      <div class="reel-slot"><a class="reel" href="https://www.instagram.com/reel/DeG7mGTqC60/" target="_blank" rel="noopener" aria-label="Watch on Instagram: My mind 24/7"><img src="assets/reels/DeG7mGTqC60.jpg" alt="Sanjh Shringar reel: My mind 24/7" width="720" height="1280" loading="lazy" decoding="async"><span class="reel__play" aria-hidden="true"></span></a></div>
-      <div class="reel-slot"><a class="reel" href="https://www.instagram.com/reel/Dd6gIDYKSGO/" target="_blank" rel="noopener" aria-label="Watch on Instagram: Bridal dreams woven into every detail"><img src="assets/reels/Dd6gIDYKSGO.jpg" alt="Sanjh Shringar reel: Bridal dreams woven into every detail" width="720" height="1280" loading="lazy" decoding="async"><span class="reel__play" aria-hidden="true"></span></a></div>
-      <div class="reel-slot"><a class="reel" href="https://www.instagram.com/reel/Dcu_8JKJsw2/" target="_blank" rel="noopener" aria-label="Watch on Instagram: Your bridesmaid era deserves a lehenga this gorgeous"><img src="assets/reels/Dcu_8JKJsw2.jpg" alt="Sanjh Shringar reel: Your bridesmaid era deserves a lehenga this gorgeous" width="720" height="1280" loading="lazy" decoding="async"><span class="reel__play" aria-hidden="true"></span></a></div>
+      <div class="reel-slot"><a class="reel" href="https://www.instagram.com/reel/DeG7mGTqC60/" target="_blank" rel="noopener" aria-label="Watch on Instagram: My mind 24/7"><img src="/reel-cover/DeG7mGTqC60" alt="Sanjh Shringar reel: My mind 24/7" width="720" height="1280" loading="lazy" decoding="async"><span class="reel__play" aria-hidden="true"></span></a></div>
+      <div class="reel-slot"><a class="reel" href="https://www.instagram.com/reel/Dd6gIDYKSGO/" target="_blank" rel="noopener" aria-label="Watch on Instagram: Bridal dreams woven into every detail"><img src="/reel-cover/Dd6gIDYKSGO" alt="Sanjh Shringar reel: Bridal dreams woven into every detail" width="720" height="1280" loading="lazy" decoding="async"><span class="reel__play" aria-hidden="true"></span></a></div>
+      <div class="reel-slot"><a class="reel" href="https://www.instagram.com/reel/Dcu_8JKJsw2/" target="_blank" rel="noopener" aria-label="Watch on Instagram: Your bridesmaid era deserves a lehenga this gorgeous"><img src="/reel-cover/Dcu_8JKJsw2" alt="Sanjh Shringar reel: Your bridesmaid era deserves a lehenga this gorgeous" width="720" height="1280" loading="lazy" decoding="async"><span class="reel__play" aria-hidden="true"></span></a></div>
     </div>
 
     <div class="reels-cta">

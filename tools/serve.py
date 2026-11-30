@@ -6,7 +6,9 @@
 Mirrors server/entry.mjs so links behave locally exactly as on Wix.
 """
 import http.server
+import re
 import socketserver
+import urllib.request
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
@@ -21,6 +23,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
         path, _, _frag = path.partition("#")
+        reel = re.fullmatch(r"/reel-cover/([A-Za-z0-9_-]{5,40})/?", path)
+        if reel:  # same as server/entry.mjs: pass the reel's cover through from Instagram
+            try:
+                req = urllib.request.Request(f"https://www.instagram.com/p/{reel[1]}/media/?size=l", headers={"User-Agent": "Mozilla/5.0"})
+                with urllib.request.urlopen(req, timeout=15) as r:
+                    body, ctype = r.read(), r.headers.get("Content-Type", "")
+                if not ctype.startswith("image/"):
+                    raise ValueError("no cover")
+                self.send_response(200)
+                self.send_header("Content-Type", ctype)
+                self.send_header("Cache-Control", "public, max-age=86400")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            except Exception:
+                self.send_error(404, "Reel cover not found")
+            return
         name = path.strip("/")
         if name in PAGES:
             self.path = f"/{name}.html" + (f"?{query}" if query else "")

@@ -4,6 +4,8 @@ storefront clean URLs on Wix-managed headless hosting.
     /shop?c=under-3k   -> the Shop page (query string kept)
     /product?p=...     -> the Product page
     /about /contact /policies
+    /reel-cover/<id>   -> that Instagram reel's cover image, fetched live from Instagram
+                          (Instagram blocks other sites from showing it directly; nothing is stored)
     anything unknown   -> a small 404 page
 
 Wix serves files that exist (assets/, *.html) before the worker runs, so old
@@ -31,10 +33,26 @@ const PAGES = __PAGES__;
 const NOT_FOUND = __NOT_FOUND__;
 const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "public, max-age=0, must-revalidate" };
 
+// Instagram marks reel covers "same-origin only", so the homepage asks this route instead. It fetches
+// the current cover from Instagram on each request and passes it on; browsers cache it for a day.
+const REEL = /^\\/reel-cover\\/([A-Za-z0-9_-]{5,40})$/;
+async function reelCover(id, fetchImpl) {
+  try {
+    const res = await fetchImpl("https://www.instagram.com/p/" + id + "/media/?size=l", { redirect: "follow" });
+    const type = res.headers.get("content-type") || "";
+    if (!res.ok || !type.startsWith("image/")) throw new Error("no cover");
+    return new Response(res.body, { status: 200, headers: { "Content-Type": type, "Cache-Control": "public, max-age=86400" } });
+  } catch (e) {
+    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  }
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx, fetchImpl = fetch) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\\/+$/, "") || "/";
+    const reel = path.match(REEL);
+    if (reel) return reelCover(reel[1], fetchImpl);
     const name = path === "/" ? "index" : path.slice(1);
     if (Object.prototype.hasOwnProperty.call(PAGES, name)) {
       return new Response(request.method === "HEAD" ? null : PAGES[name], { status: 200, headers: HEADERS });
