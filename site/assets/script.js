@@ -849,6 +849,9 @@
     }
 
     refreshCart();
+    document.addEventListener("ss:cart-changed", refreshCart);
+    // Back from Wix checkout: the browser may restore this page with "Opening secure checkout…" frozen
+    window.addEventListener("pageshow", function (e) { if (e.persisted) refreshCart(); });
     updateWishUI();
     observeReveals();
   }
@@ -915,6 +918,155 @@
       window.open(WA + "?text=" + encodeURIComponent(text), "_blank", "noopener");
       book.reset();
     });
+  }
+
+  // Order bill (/order?orderId=… — where Wix sends the buyer after payment)
+  var billEl = $("[data-bill]");
+  if (billEl) renderOrderPage(billEl);
+
+  function amountInWords(n) {
+    var ones = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Ten", "Eleven", "Twelve", "Thirteen",
+      "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+    var tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+    function two(x) { return x < 20 ? ones[x] : tens[Math.floor(x / 10)] + (x % 10 ? " " + ones[x % 10] : ""); }
+    function three(x) { return (x >= 100 ? ones[Math.floor(x / 100)] + " Hundred" + (x % 100 ? " " : "") : "") + two(x % 100); }
+    function words(x) { // Indian grouping: crore, lakh, thousand
+      var out = [], crore = Math.floor(x / 1e7); x %= 1e7;
+      if (crore) out.push(words(crore) + " Crore");
+      var lakh = Math.floor(x / 1e5); x %= 1e5;
+      if (lakh) out.push(two(lakh) + " Lakh");
+      var th = Math.floor(x / 1000); x %= 1000;
+      if (th) out.push(two(th) + " Thousand");
+      if (x) out.push(three(x));
+      return out.join(" ");
+    }
+    var rupees = Math.floor(n), paise = Math.round((n - rupees) * 100);
+    return "Rupees " + (words(rupees) || "Zero") + (paise ? " and " + two(paise) + " Paise" : "") + " Only";
+  }
+
+  // The order is placed, so empty the bag it came from (once per order).
+  function clearBagAfter(o) {
+    var KEY = "ss-cleared-orders", done = load(KEY, []);
+    if (!W.clearCart || done.indexOf(o.id) > -1) return;
+    var placed = Date.parse(o.date) || 0;
+    // Without the checkout id, only clear right after the order (not when an old bill is reopened)
+    if (!o.checkoutId && Date.now() - placed > 6 * 3600000) return;
+    W.clearCart(o.checkoutId).then(function () {
+      done.push(o.id); save(KEY, done.slice(-20));
+      document.dispatchEvent(new Event("ss:cart-changed"));
+    }).catch(function () { /* the bag stays; nothing else depends on it */ });
+  }
+
+  function renderOrderPage(bill) {
+    var params = new URLSearchParams(location.search);
+    var id = params.get("orderId") || params.get("order") || "";
+    var LAST = "ss-last-order";
+    if (!id) id = load(LAST, "");
+    var money2 = function (n) { return "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+    var heroEl = $("[data-order-hero]"), msgEl = $("[data-order-msg]");
+
+    function fail(title, text) {
+      bill.hidden = true;
+      $("[data-order-msg-title]").textContent = title;
+      $("[data-order-msg-text]").textContent = text;
+      msgEl.hidden = false;
+    }
+    if (!W || !W.getOrder) { fail("Orders are offline", "We can't load orders right now. Please check your confirmation email."); return; }
+    if (!id) { fail("No order to show", "Once you complete a purchase, your bill will appear here."); return; }
+
+    W.getOrder(id).then(function (o) {
+      save(LAST, o.id);
+      clearBagAfter(o);
+      var STATUS = { PAID: "Paid", PARTIALLY_PAID: "Partly paid", PENDING: "Payment pending", NOT_PAID: "Payment pending",
+        AUTHORIZED: "Authorised", FULLY_REFUNDED: "Refunded", PARTIALLY_REFUNDED: "Partly refunded", CANCELED: "Cancelled", DECLINED: "Declined" };
+      var statusText = STATUS[o.paymentStatus] || (o.paymentStatus ? o.paymentStatus.toLowerCase().replace(/_/g, " ") : "Received");
+      var when = o.date ? new Date(o.date) : null;
+      var dateStr = when && !isNaN(when) ? when.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : "";
+      var timeStr = when && !isNaN(when) ? when.toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "";
+      var num = o.number ? "#" + o.number : "";
+      var first = (o.billTo.firstName || (o.shipTo && o.shipTo.firstName) || "").trim();
+
+      // Banner
+      document.title = "Bill " + (num || "") + " | Sanjh Shringar";
+      $("[data-order-eyebrow]").textContent = o.paid ? "Payment successful" : "Order received";
+      $("[data-order-title]").innerHTML = "Thank you" + (first ? ", <em>" + esc(first) + "</em>" : "") + ".";
+      $("[data-order-lead]").textContent = (o.paid
+        ? "Your order " + num + " is confirmed and paid. "
+        : "We've received your order " + num + ". Your payment is still being confirmed. ") +
+        (o.email ? "A copy of this bill is on its way to " + o.email + "." : "Keep this bill for your records.");
+      heroEl.hidden = false;
+
+      function party(label, p) {
+        if (!p || (!p.name && !p.lines.length)) return "";
+        return '<div class="bill__party"><h3>' + label + "</h3>" +
+          (p.name ? "<strong>" + esc(p.name) + "</strong>" : "") + (p.company ? "<span>" + esc(p.company) + "</span>" : "") +
+          p.lines.map(function (l) { return "<span>" + esc(l) + "</span>"; }).join("") +
+          (p.phone ? '<span class="bill__muted">' + esc(p.phone) + "</span>" : "") + "</div>";
+      }
+      var sameAddr = o.shipTo && JSON.stringify(o.shipTo.lines) === JSON.stringify(o.billTo.lines) && o.shipTo.name === o.billTo.name;
+      var parties = party("Billed to", o.billTo) + (o.shipTo && !sameAddr ? party("Deliver to", o.shipTo) : "");
+      if (o.shipTo && sameAddr) parties = party("Billed &amp; delivered to", o.billTo);
+      if (o.email) parties += '<div class="bill__party"><h3>Contact</h3><span>' + esc(o.email) + "</span>" +
+        (o.shipMethod ? '<h3 class="bill__sub">Delivery</h3><span>' + esc(o.shipMethod) + "</span>" : "") +
+        (o.deliveryTime ? '<span class="bill__muted">' + esc(o.deliveryTime) + "</span>" : "") + "</div>";
+
+      var rows = o.items.map(function (it, i) {
+        return "<tr>" +
+          '<td class="bill__n">' + String(i + 1).padStart(2, "0") + "</td>" +
+          '<td><div class="bill__item">' + (it.image ? '<img src="' + esc(it.image) + '" alt="" width="56" height="70" loading="lazy">' : "") +
+          "<div><strong>" + esc(it.name) + "</strong>" +
+          (it.desc.length ? "<span>" + it.desc.map(esc).join(" · ") + "</span>" : "") +
+          (it.sku ? '<span class="bill__muted">SKU ' + esc(it.sku) + "</span>" : "") + "</div></div></td>" +
+          '<td class="bill__num">' + it.qty + "</td>" +
+          '<td class="bill__num">' + money2(it.unit) + "</td>" +
+          '<td class="bill__num bill__amt">' + money2(it.total) + "</td></tr>";
+      }).join("");
+
+      var sums = '<div><dt>Subtotal</dt><dd>' + money2(o.subtotal) + "</dd></div>" +
+        (o.discount ? '<div class="bill__save"><dt>Discount' + (o.coupons.length ? ' <span class="bill__code">' + esc(o.coupons.join(", ")) + "</span>" : "") +
+          "</dt><dd>− " + money2(o.discount) + "</dd></div>" : "") +
+        "<div><dt>Shipping</dt><dd>" + (o.shipping ? money2(o.shipping) : "Free") + "</dd></div>" +
+        (o.tax ? "<div><dt>Tax" + (o.taxIncluded ? " (included)" : "") + "</dt><dd>" + money2(o.tax) + "</dd></div>" : "") +
+        '<div class="bill__total"><dt>Total ' + (o.paid ? "paid" : "due") + "</dt><dd>" + money2(o.total) + "</dd></div>";
+
+      bill.innerHTML =
+        '<div class="bill__paper">' +
+          '<header class="bill__head">' +
+            '<img class="bill__logo" src="/assets/logo.png" alt="Sanjh Shringar">' +
+            '<div class="bill__titles"><span class="bill__kicker">Bill of sale</span><h2>Invoice</h2></div>' +
+          "</header>" +
+          '<div class="bill__rule" aria-hidden="true"><span></span><svg class="icon"><use href="#i-lotus"/></svg><span></span></div>' +
+          '<dl class="bill__meta">' +
+            (num ? "<div><dt>Bill no.</dt><dd>" + esc(num) + "</dd></div>" : "") +
+            (dateStr ? "<div><dt>Date</dt><dd>" + dateStr + (timeStr ? '<span class="bill__muted"> · ' + timeStr + "</span>" : "") + "</dd></div>" : "") +
+            '<div><dt>Payment</dt><dd><span class="bill__status' + (o.paid ? " is-paid" : "") + '">' + esc(statusText) + "</span></dd></div>" +
+          "</dl>" +
+          (parties ? '<div class="bill__parties">' + parties + "</div>" : "") +
+          '<div class="bill__table"><table>' +
+            '<thead><tr><th class="bill__n">#</th><th>Item</th><th class="bill__num">Qty</th><th class="bill__num">Price</th><th class="bill__num">Amount</th></tr></thead>' +
+            "<tbody>" + rows + "</tbody></table></div>" +
+          '<div class="bill__bottom">' +
+            '<div class="bill__words">' + (o.paid ? '<div class="bill__stamp" aria-hidden="true"><span>Paid</span><small>' + esc(dateStr) + "</small></div>" : "") +
+              '<h3>Amount in words</h3><p>' + amountInWords(o.total) + "</p>" +
+              (o.note ? '<h3 class="bill__sub">Your note</h3><p class="bill__note">' + esc(o.note) + "</p>" : "") + "</div>" +
+            '<dl class="bill__sum">' + sums + "</dl>" +
+          "</div>" +
+          '<footer class="bill__foot">' +
+            '<p class="bill__thanks">With love, from our atelier to your <em>golden hour</em>.</p>' +
+            '<p class="bill__muted">This is a computer-generated bill and needs no signature. ' + esc(location.host) + "</p>" +
+          "</footer>" +
+        "</div>";
+      bill.removeAttribute("aria-busy");
+      bill.classList.add("is-ready");
+    }).catch(function (e) {
+      if (e && (e.status === 404 || e.status === 403)) save(LAST, "");
+      fail("We couldn't open this bill", e && (e.status === 404 || e.status === 403)
+        ? "This order isn't available on this device. Your confirmation email has the full bill."
+        : "Something went wrong while loading your order. Please refresh the page, or check your confirmation email.");
+    });
+
+    var printBtn = $("[data-order-print]");
+    if (printBtn) printBtn.addEventListener("click", function () { window.print(); });
   }
 
   // Reveal on scroll

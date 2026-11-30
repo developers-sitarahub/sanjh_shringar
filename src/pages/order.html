@@ -1,0 +1,37 @@
+TITLE: Your Order | Sanjh Shringar
+DESC: Your Sanjh Shringar order confirmation and bill.
+BODY: order-page
+---
+<section class="order" data-order>
+  <div class="container order__inner">
+
+    <!-- Confirmation banner (filled once the order loads) -->
+    <div class="order__hero" data-order-hero hidden>
+      <span class="order__seal" aria-hidden="true"><svg class="icon"><use href="#i-check"/></svg></span>
+      <span class="eyebrow" data-order-eyebrow>Order confirmed</span>
+      <h1 class="x-h2" data-order-title>Thank you</h1>
+      <p class="lead" data-order-lead></p>
+      <div class="order__actions">
+        <button type="button" class="btn btn--primary" data-order-print><svg class="icon"><use href="#i-download"/></svg> Download bill</button>
+        <a class="btn btn--outline" href="/shop">Continue shopping</a>
+      </div>
+    </div>
+
+    <!-- The bill -->
+    <article class="bill" data-bill aria-busy="true" aria-label="Order bill">
+      <div class="bill__skel" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></div>
+    </article>
+
+    <!-- Missing / failed order -->
+    <div class="order__msg" data-order-msg hidden>
+      <span class="order__seal order__seal--muted" aria-hidden="true"><svg class="icon"><use href="#i-bag"/></svg></span>
+      <h1 class="x-h2" data-order-msg-title>No order to show</h1>
+      <p class="lead" data-order-msg-text></p>
+      <div class="order__actions">
+        <a class="btn btn--primary" href="/shop">Browse the collection</a>
+        <a class="btn btn--outline" href="/contact">Contact us</a>
+      </div>
+    </div>
+
+  </div>
+</section>

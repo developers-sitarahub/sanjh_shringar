@@ -47,14 +47,28 @@ global.fetch = async (url, opts = {}) => {
     const q = body.lineItems[0].quantity.newQuantity; cart.lineItems[0].quantityInfo.confirmedQuantity = q; cart.lineItems[0].pricing.totalPrice.amount = String(14665 * q);
     return ok({ cart });
   }
+  if (u.pathname === "/ecom/v2/carts/current/remove-line-items") {
+    cart.lineItems = cart.lineItems.filter(li => !body.lineItemIds.includes(li.id));
+    return ok({ cart });
+  }
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Brides") return ok({ dataItems: [
     { data: { title: "Riya", photo: "wix:image://v1/r1~mv2.jpg/r.jpg", caption: "Maroon Floral", sortOrder: 2, product: "p1", review: "Fit like a dream", rating: 5, _createdDate: { $date: "2026-01-01T00:00:00Z" } } },
     { data: { title: "Aisha", photo: "wix:image://v1/a1~mv2.jpg/a.jpg", showOnHomepage: true, outfitLink: { url: "product.html?p=x" }, sortOrder: 1 } },
     { data: { title: "No photo yet" } },
     { data: { title: "Meera", photo: "wix:image://v1/m1~mv2.jpg/m.jpg", _createdDate: { $date: "2026-05-01T00:00:00Z" } } }
   ] });
+  if (u.pathname === "/ecom/v1/orders/o1") return ok({ order: { _id: "o1", checkoutId: "cart1", number: "10042", createdDate: "2026-11-30T10:15:00Z", paymentStatus: "PAID",
+    buyerInfo: { email: "riya@example.com" }, taxIncludedInPrices: true, buyerNote: "Wedding on 12 Dec",
+    priceSummary: { subtotal: { amount: "29330" }, shipping: { amount: "0" }, tax: { amount: "1397" }, discount: { amount: "1000" }, total: { amount: "28330" } },
+    appliedDiscounts: [{ coupon: { code: "SANJH10" } }],
+    billingInfo: { address: { addressLine1: "12 Lake Road", city: "Kolkata", subdivision: "IN-WB", postalCode: "700029", country: "IN" }, contactDetails: { firstName: "Riya", lastName: "Sen", phone: "9800000000" } },
+    shippingInfo: { title: "Standard", logistics: { deliveryTime: "4-7 days", shippingDestination: { address: { addressLine1: "12 Lake Road", city: "Kolkata", subdivision: "IN-WB", postalCode: "700029", country: "IN" }, contactDetails: { firstName: "Riya", lastName: "Sen" } } } },
+    lineItems: [{ productName: { original: "Maroon Floral Lehenga" }, quantity: 2, price: { amount: "14665" }, totalPriceBeforeTax: { amount: "29330" },
+      image: "wix:image://v1/abc~mv2.jpg/x.jpg", descriptionLines: [{ name: { original: "Size" }, plainText: { original: "M" } }], physicalProperties: { sku: "SS-001" } }] } });
+  if (u.pathname.startsWith("/ecom/v1/orders/")) return ok({ message: "not found" }, 404);
   if (u.pathname === "/headless/v1/redirect-session") {
     if (body.ecomCheckout.checkoutId !== "cart1") throw new Error("bad checkout id");
+    if (body.callbacks.thankYouPageUrl !== "https://sanjh.wix-site-host.com/order") throw new Error("thank-you page is not /order");
     return ok({ redirectSession: { fullUrl: "https://checkout.wix.com/xyz" } });
   }
   return ok({ message: "not mocked " + u.pathname }, 404);
@@ -89,5 +103,18 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(c.count === 3, "update line quantity");
   await W.checkout();
   assert(location.href === "https://checkout.wix.com/xyz", "checkout redirects to Wix hosted checkout");
+  const o = await W.getOrder("o1");
+  assert(o.number === "10042" && o.paid && o.total === 28330 && o.discount === 1000 && o.coupons[0] === "SANJH10", "order totals, payment and coupon mapped");
+  assert(o.items[0].qty === 2 && o.items[0].total === 29330 && o.items[0].desc[0] === "Size: M" && o.items[0].sku === "SS-001", "order line items mapped");
+  assert(o.billTo.name === "Riya Sen" && o.billTo.lines.join("|") === "12 Lake Road|Kolkata, WB – 700029|India" && o.shipTo.name === "Riya Sen", "bill-to and ship-to addresses mapped");
+  assert(o.checkoutId === "cart1", "order keeps the checkout (bag) it came from");
+  c = await W.clearCart("some-other-cart");
+  assert(c.count === 3, "a different, newer bag is not cleared");
+  c = await W.clearCart(o.checkoutId);
+  assert(c.count === 0 && c.lines.length === 0, "bag emptied after its order is placed");
+  c = await W.getCart();
+  assert(c.count === 0, "bag stays empty on the next load");
+  let missing = null; try { await W.getOrder("nope"); } catch (e) { missing = e; }
+  assert(missing && missing.status === 404, "unknown order rejects with 404");
   assert(calls.filter(x => x.endsWith("/oauth2/token")).length === 1, "visitor token minted once and reused");
 })().catch(e => { console.error("FAIL:", e.message); process.exitCode = 1; });

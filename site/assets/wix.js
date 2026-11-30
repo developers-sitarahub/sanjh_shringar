@@ -338,11 +338,76 @@
   function removeLine(lineId) {
     return req(CART + "/remove-line-items", { body: { lineItemIds: [lineId] } }).then(function (r) { return toCart(r && r.cart); });
   }
+  /* ---------- Order (eCom Orders V1) — the bill shown after payment ----------
+     Wix sends the buyer to thankYouPageUrl?orderId=…; the same visitor token that
+     placed the order may read it. */
+  function toAddress(dest) {
+    dest = dest || {};
+    var a = dest.address || {}, c = dest.contactDetails || {};
+    var street = a.streetAddress ? [a.streetAddress.number, a.streetAddress.name].filter(Boolean).join(" ") : "";
+    var region = String(a.subdivisionFullname || a.subdivision || "").replace(/^[A-Z]{2}-/, "");
+    var lines = [a.addressLine1 || a.addressLine || street, a.addressLine2,
+      [a.city, region].filter(Boolean).join(", ") + (a.postalCode ? " – " + a.postalCode : ""),
+      a.countryFullname || (a.country === "IN" ? "India" : a.country)].map(function (s) { return String(s || "").trim(); }).filter(Boolean);
+    return {
+      name: [c.firstName, c.lastName].filter(Boolean).join(" "), firstName: c.firstName || "",
+      company: c.company || "", phone: c.phone || "", lines: lines
+    };
+  }
+  function toOrder(o) {
+    var txt = function (v) { return v && typeof v === "object" ? (v.translated || v.original || "") : (v || ""); };
+    var ps = o.priceSummary || {};
+    var items = (o.lineItems || []).map(function (li) {
+      var qty = li.quantity || 1;
+      var total = money(li.totalPriceBeforeTax || li.totalPriceAfterTax) || money(li.price) * qty;
+      return {
+        name: txt(li.productName) || "Item", qty: qty, unit: money(li.price), total: total,
+        desc: (li.descriptionLines || []).map(function (d) {
+          var n = txt(d.name), v = txt(d.plainText) || txt(d.colorInfo) || txt(d.value);
+          return n && v ? n + ": " + v : v;
+        }).filter(Boolean),
+        sku: (li.physicalProperties && li.physicalProperties.sku) || "",
+        image: img(li.image, 160, 200)
+      };
+    });
+    var coupons = (o.appliedDiscounts || []).map(function (d) { return d.coupon && (d.coupon.code || d.coupon.name); }).filter(Boolean);
+    var ship = o.shippingInfo || {};
+    var dest = (ship.logistics && ship.logistics.shippingDestination) || ship.shipmentDetails;
+    return {
+      id: o._id || o.id, checkoutId: o.checkoutId || "", number: String(o.number || ""), date: o.createdDate || o._createdDate || "",
+      currency: o.currency || "INR", email: (o.buyerInfo && o.buyerInfo.email) || "",
+      paid: o.paymentStatus === "PAID", paymentStatus: o.paymentStatus || "", status: o.status || "",
+      fulfillment: o.fulfillmentStatus || "", note: o.buyerNote || "",
+      items: items,
+      subtotal: money(ps.subtotal), shipping: money(ps.shipping), tax: money(ps.tax),
+      discount: money(ps.discount), total: money(ps.total), taxIncluded: !!o.taxIncludedInPrices, coupons: coupons,
+      shipMethod: txt(ship.title), deliveryTime: (ship.logistics && ship.logistics.deliveryTime) || "",
+      billTo: toAddress(o.billingInfo), shipTo: dest ? toAddress(dest) : null
+    };
+  }
+  function getOrder(id) {
+    return req("/ecom/v1/orders/" + encodeURIComponent(id), { method: "GET" }).then(function (r) {
+      if (!r || !r.order) throw new Error("We couldn't find this order.");
+      return toOrder(r.order);
+    });
+  }
+
+  // Empty the bag once its order is placed. Only touches the bag the order came from
+  // (Wix uses the same id for the cart and its checkout), so a newer bag is left alone.
+  function clearCart(fromCheckoutId) {
+    return getCart().then(function (cart) {
+      if (!cart.lines.length) return cart;
+      if (fromCheckoutId && cart.id !== fromCheckoutId) return cart;
+      return req(CART + "/remove-line-items", { body: { lineItemIds: cart.lines.map(function (l) { return l.lineId; }) } })
+        .then(function (r) { return toCart(r && r.cart); });
+    });
+  }
+
   function checkout() {
     return getCart().then(function (cart) {
       if (!cart.id || !cart.lines.length) throw new Error("Your bag is empty.");
       var origin = location.origin;
-      var body = { ecomCheckout: { checkoutId: cart.id }, callbacks: { postFlowUrl: origin + "/", thankYouPageUrl: origin + "/" } };
+      var body = { ecomCheckout: { checkoutId: cart.id }, callbacks: { postFlowUrl: origin + "/", thankYouPageUrl: origin + "/order" } };
       // Wix documents two paths for the redirect-session API; try the headless one, then the documented REST path.
       return req("/headless/v1/redirect-session", { body: body })
         .catch(function () { return req("/redirect-session/v1/redirect-session", { body: body }); })
@@ -357,6 +422,7 @@
   window.SSWix = {
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
-    getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout
+    getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
+    getOrder: getOrder, clearCart: clearCart
   };
 })();

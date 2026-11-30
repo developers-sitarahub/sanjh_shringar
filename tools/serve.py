@@ -10,7 +10,7 @@ import socketserver
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
-PAGES = {"shop", "product", "about", "contact", "policies"}
+PAGES = {"shop", "product", "about", "contact", "policies", "order"}
 PORT = 8090
 
 
