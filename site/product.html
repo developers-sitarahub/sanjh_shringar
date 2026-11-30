@@ -254,7 +254,10 @@
       <div class="buy__price" data-pdp-price></div>
       <p class="emi" data-pdp-emi></p>
 
-      <p style="color:var(--muted)" data-pdp-desc></p>
+      <div class="pdp-desc" data-pdp-desc-wrap hidden>
+        <div class="pdp-desc__body" id="pdp-desc" data-pdp-desc></div>
+        <button type="button" class="pdp-desc__more" data-pdp-more aria-expanded="false" aria-controls="pdp-desc" hidden>View more</button>
+      </div>
 
       <fieldset class="opt" data-pdp-colors-wrap hidden>
         <legend><span>Colour: <b data-pdp-color-label></b></span></legend>
@@ -265,6 +268,7 @@
         <legend><span class="sr-only">Choose your options</span><span aria-hidden="true"></span> <button type="button" data-open-size>Size guide</button></legend>
         <div class="chips" data-pdp-sizes></div>
         <p class="opt__error" data-size-error role="alert"></p>
+        <p class="opt__stock" data-stock-note hidden></p>
         <div class="custom-box" id="custom-box">
           <p>We'll WhatsApp you a measurement guide after checkout.</p>
           <label class="chip chip--wide"><input type="checkbox" name="sleeves"><span>Add sleeves (modest option)</span></label>
@@ -279,7 +283,7 @@
           <input id="qty" type="number" min="1" max="20" value="1" inputmode="numeric">
           <button type="button" data-qty="1" aria-label="Increase quantity"><svg class="icon"><use href="#i-plus"/></svg></button>
         </div>
-        <button class="btn btn--primary" data-pdp-add><svg class="icon"><use href="#i-bag"/></svg> Add to bag</button>
+        <button class="btn btn--primary" data-pdp-add><svg class="icon"><use href="#i-bag"/></svg> <span data-pdp-add-label>Add to bag</span></button>
         <button class="icon-btn buy__wish" data-pdp-wish aria-pressed="false" aria-label="Save to wishlist"><svg class="icon"><use href="#i-heart"/></svg></button>
       </div>
       <div class="buy__secondary">

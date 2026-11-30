@@ -15,6 +15,11 @@ window.SS_WIX = {
      Shown on the homepage (#SanjhShringarBride row) and the Our Story page. */
   bridesCollection: "Brides",
 
+  /* ID of the Wix CMS collection that records payments buyers cancelled
+     (left the Wix payment page without paying). "Anyone" must be allowed to add items.
+     See wix-kit/RECORD-CANCELLED-PAYMENTS.md. */
+  cancellationsCollection: "CheckoutCancellations",
+
   /* Map the site's collections to your Wix Stores category names
      (matching ignores case, spaces and symbols). */
   categories: {

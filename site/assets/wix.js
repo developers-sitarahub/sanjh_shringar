@@ -99,6 +99,20 @@
     "INFO_SECTION_PLAIN_DESCRIPTION", "DIRECT_CATEGORIES_INFO"]);
   var norm = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, ""); };
   var strip = function (html) { var d = document.createElement("div"); d.innerHTML = html || ""; return (d.textContent || "").trim(); };
+  // Wix rich text -> [{ title, text }]: a paragraph that opens with a bold line followed by a
+  // line break ("<b>Care</b><br>Dry clean only.") becomes a titled block, everything else plain text.
+  function textBlocks(html) {
+    var out = [];
+    String(html || "").split(/<\/(?:p|li|h[1-6]|div)>/i).forEach(function (chunk) {
+      var parts = chunk.split(/<br\s*\/?>/i).map(strip).filter(Boolean);
+      if (!parts.length) return;
+      var bold = /^\s*(?:<(?:p|li|div|h[1-6])[^>]*>\s*)?<(?:strong|b|span[^>]*font-weight:\s*(?:[6-9]00|bold))[^>]*>/i.test(chunk);
+      if (bold && parts.length > 1) out.push({ title: parts[0], text: parts.slice(1).join(" ") });
+      else out.push({ title: "", text: parts.join(" ") });
+    });
+    return out;
+  }
+  var blocksText = function (b) { return b.map(function (x) { return x.title ? x.title + ": " + x.text : x.text; }).join(" "); };
   var num = function (m) { var n = Number(m && (m.amount)); return isNaN(n) ? 0 : n; };
 
   function selling(price) {
@@ -189,7 +203,7 @@
       cols: colKeysFor(cats), catNames: cats,
       occasion: cats.filter(function (c) { return !/^(all|under)/i.test(c); }).slice(0, 2).join(" · ") || "Made to measure",
       tag: ribbon || null,
-      desc: strip(raw.plainDescription),
+      desc: blocksText(textBlocks(raw.plainDescription)), descBlocks: textBlocks(raw.plainDescription),
       details: info.length ? info.map(function (s) { return s.title + ": " + s.text; }) : [],
       options: options, variants: variants,
       sizes: sizeOpt ? sizeOpt.choices.map(function (c) { return c.name; }) : [],
@@ -288,6 +302,7 @@
 
   /* ---------- Cart (eCom Cart V2) ---------- */
   var CART = "/ecom/v2/carts/current";
+  var PENDING_KEY = "ss-pending-checkout"; // the checkout the buyer was last sent to pay
   function money(m) { if (!m) return 0; var n = Number(m.convertedAmount != null ? m.convertedAmount : m.amount); return isNaN(n) ? 0 : n; }
   function toCart(raw) {
     if (!raw) return { id: "", lines: [], count: 0, subtotal: 0 };
@@ -367,12 +382,12 @@
           return n && v ? n + ": " + v : v;
         }).filter(Boolean),
         sku: (li.physicalProperties && li.physicalProperties.sku) || "",
-        image: img(li.image, 160, 200)
+        image: img(li.image || li.media, 160, 200)
       };
     });
     var coupons = (o.appliedDiscounts || []).map(function (d) { return d.coupon && (d.coupon.code || d.coupon.name); }).filter(Boolean);
     var ship = o.shippingInfo || {};
-    var dest = (ship.logistics && ship.logistics.shippingDestination) || ship.shipmentDetails;
+    var dest = (ship.logistics && ship.logistics.shippingDestination) || ship.shippingDestination || ship.shipmentDetails; // order | checkout
     return {
       id: o._id || o.id, checkoutId: o.checkoutId || "", number: String(o.number || ""), date: o.createdDate || o._createdDate || "",
       currency: o.currency || "INR", email: (o.buyerInfo && o.buyerInfo.email) || "",
@@ -381,10 +396,27 @@
       items: items,
       subtotal: money(ps.subtotal), shipping: money(ps.shipping), tax: money(ps.tax),
       discount: money(ps.discount), total: money(ps.total), taxIncluded: !!o.taxIncludedInPrices, coupons: coupons,
-      shipMethod: txt(ship.title), deliveryTime: (ship.logistics && ship.logistics.deliveryTime) || "",
+      shipMethod: txt(ship.title) || txt(ship.selectedCarrierServiceOption && ship.selectedCarrierServiceOption.title), deliveryTime: (ship.logistics && ship.logistics.deliveryTime) || "",
       billTo: toAddress(o.billingInfo), shipTo: dest ? toAddress(dest) : null
     };
   }
+  // A checkout, read back when the buyer leaves Wix payment without paying.
+  // completed=true means an order was placed from it after all.
+  function getCheckout(id) {
+    return req("/ecom/v1/checkouts/" + encodeURIComponent(id), { method: "GET" }).then(function (r) {
+      var k = r && r.checkout;
+      if (!k) throw new Error("We couldn't find this checkout.");
+      var c = toOrder(k);
+      c.checkoutId = c.id; c.completed = !!k.completed;
+      return c;
+    });
+  }
+  // Record an unpaid, abandoned checkout in a Wix CMS collection ("Anyone" must be allowed to add).
+  function recordCancellation(collectionId, data) {
+    if (!collectionId) return Promise.reject(new Error("No cancellations collection configured."));
+    return req("/wix-data/v2/items", { body: { dataCollectionId: collectionId, dataItem: { data: data } } });
+  }
+
   function getOrder(id) {
     return req("/ecom/v1/orders/" + encodeURIComponent(id), { method: "GET" }).then(function (r) {
       if (!r || !r.order) throw new Error("We couldn't find this order.");
@@ -407,7 +439,13 @@
     return getCart().then(function (cart) {
       if (!cart.id || !cart.lines.length) throw new Error("Your bag is empty.");
       var origin = location.origin;
-      var body = { ecomCheckout: { checkoutId: cart.id }, callbacks: { postFlowUrl: origin + "/", thankYouPageUrl: origin + "/order" } };
+      // Paid -> thankYouPageUrl. Leaving payment, or "back to bag" inside Wix checkout -> the cancelled view.
+      var body = { ecomCheckout: { checkoutId: cart.id }, callbacks: {
+        thankYouPageUrl: origin + "/order",
+        postFlowUrl: origin + "/order?checkout=cancelled",
+        cartPageUrl: origin + "/order?checkout=cancelled&via=bag"
+      } };
+      try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id: cart.id, at: Date.now() })); } catch (e) { /* private mode */ }
       // Wix documents two paths for the redirect-session API; try the headless one, then the documented REST path.
       return req("/headless/v1/redirect-session", { body: body })
         .catch(function () { return req("/redirect-session/v1/redirect-session", { body: body }); })
@@ -423,6 +461,6 @@
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
-    getOrder: getOrder, clearCart: clearCart
+    getOrder: getOrder, clearCart: clearCart, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

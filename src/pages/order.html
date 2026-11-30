@@ -1,5 +1,5 @@
 TITLE: Your Order | Sanjh Shringar
-DESC: Your Sanjh Shringar order confirmation and bill.
+DESC: Your Sanjh Shringar order confirmation, bill or payment status.
 BODY: order-page
 ---
 <section class="order" data-order>
@@ -11,10 +11,7 @@ BODY: order-page
       <span class="eyebrow" data-order-eyebrow>Order confirmed</span>
       <h1 class="x-h2" data-order-title>Thank you</h1>
       <p class="lead" data-order-lead></p>
-      <div class="order__actions">
-        <button type="button" class="btn btn--primary" data-order-print><svg class="icon"><use href="#i-download"/></svg> Download bill</button>
-        <a class="btn btn--outline" href="/shop">Continue shopping</a>
-      </div>
+      <div class="order__actions" data-order-actions></div>
     </div>
 
     <!-- The bill -->

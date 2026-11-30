@@ -1780,3 +1780,56 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
   .bill__stamp { margin: 0 0 18px 12px; }
   .bill__foot { margin-top: 20px; padding-top: 14px; }
 }
+
+/* ---------- Order page: cancelled payment / cancelled order ---------- */
+.order__seal--cancel { background: var(--white); color: var(--maroon); box-shadow: 0 0 0 5px rgba(179, 22, 79, .1), 0 0 0 6px var(--maroon), 0 18px 36px -16px rgba(179, 22, 79, .45); }
+.order__seal--cancel .icon { stroke-dasharray: 40; stroke-dashoffset: 40; }
+.order__help { flex-basis: 100%; margin-top: 6px; font-size: var(--fs-sm); color: var(--muted); }
+.order__help a { color: var(--maroon); text-decoration: underline; text-underline-offset: 3px; }
+.order__help a:hover { color: #9A1244; }
+.bill__status.is-cancel { background: var(--white); color: var(--maroon); border: 1px dashed var(--maroon); }
+.bill__status.is-cancel::before { border-radius: 0; width: 8px; height: 1.5px; }
+.bill__sum .bill__struck dd { text-decoration: line-through; text-decoration-color: var(--maroon); color: var(--muted); }
+.bill__sum .bill__total.is-zero { background: var(--white); color: var(--maroon); box-shadow: inset 0 0 0 1px var(--maroon), inset 0 0 0 4px var(--white), inset 0 0 0 5px rgba(179, 22, 79, .3); }
+.bill__total.is-zero dt { color: var(--maroon); }
+.bill--cancelled .bill__item img { filter: saturate(.55); opacity: .85; }
+.bill--cancelled .bill__amt { color: var(--muted); }
+.bill--cancelled .bill__stamp { transform: rotate(-8deg); animation-name: stamp-in-cancel; }
+@keyframes stamp-in-cancel { from { opacity: 0; transform: rotate(-8deg) scale(1.8); } to { opacity: .78; transform: rotate(-8deg) scale(1); } }
+@media (prefers-reduced-motion: reduce) { .bill--cancelled .bill__stamp { animation: none; } .order__seal--cancel .icon { stroke-dashoffset: 0; } }
+
+/* ---------- Product page: description preview, sold-out sizes, disabled Add to bag ---------- */
+.pdp-desc { display: grid; justify-items: start; gap: 6px; color: var(--muted); }
+.pdp-desc__body { display: grid; gap: 8px; line-height: 1.75; }
+.pdp-desc__item strong { color: var(--maroon-ink); font-weight: 600; }
+.pdp-desc__item strong::after { content: ":"; }
+.pdp-desc.is-clamped:not(.is-open) .pdp-desc__body {
+  max-height: calc(1.75em * 3); overflow: hidden;
+  -webkit-mask-image: linear-gradient(#000 62%, rgba(0,0,0,.25)); mask-image: linear-gradient(#000 62%, rgba(0,0,0,.25));
+}
+.pdp-desc__more {
+  color: var(--maroon); font-size: var(--fs-sm); font-weight: 600; letter-spacing: .02em;
+  text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px;
+  padding: 4px 0; min-height: 32px;
+}
+.pdp-desc__more:hover { color: #9A1244; text-decoration-thickness: 2px; }
+
+.chip--out, .chip--out input, .chip--out > span { cursor: not-allowed; }
+.chip--out > span {
+  position: relative; overflow: hidden;
+  color: #B5A79F; background: var(--cream); border-color: var(--border);
+  text-decoration: line-through; text-decoration-color: var(--maroon); text-decoration-thickness: 1.5px;
+}
+.chip--out > span::after { /* diagonal slash across the chip */
+  content: ""; position: absolute; left: -10%; right: -10%; top: 50%; height: 1px;
+  background: rgba(179, 22, 79, .45); transform: rotate(-28deg); pointer-events: none;
+}
+.chip--out:hover > span, .chip--out input:hover + span { border-color: var(--border); color: #B5A79F; background: var(--cream); }
+
+.btn.is-soldout, .btn[data-pdp-add]:disabled, .btn[data-sticky-add]:disabled {
+  background: var(--sand); color: #8F7A84; border-color: var(--sand);
+  box-shadow: none; cursor: not-allowed; transform: none;
+}
+.btn.is-soldout:hover { background: var(--sand); color: #8F7A84; transform: none; }
+.opt__stock { margin-top: 10px; font-size: var(--fs-sm); color: var(--maroon); }
+.opt__stock a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }

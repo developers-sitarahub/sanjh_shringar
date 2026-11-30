@@ -1,6 +1,7 @@
 // Node test: run site/assets/wix.js against mocked Wix REST responses.
 const fs = require("fs"), path = require("path");
 const calls = [];
+const recorded = [];
 const store = {};
 global.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
 global.document = { createElement: () => { let t = ""; return { set innerHTML(v) { t = String(v).replace(/<[^>]+>/g, ""); }, get textContent() { return t; } }; } };
@@ -12,7 +13,7 @@ const product = {
   media: { main: { image: "wix:image://v1/abc~mv2.jpg/x.jpg#originWidth=800" }, itemsInfo: { items: [{ image: { url: "https://static.wixstatic.com/media/def~mv2.jpg" } }] } },
   actualPriceRange: { minValue: { amount: "14665" }, maxValue: { amount: "14665" } },
   variantSummary: { minPriceVariant: { price: { actualPrice: { amount: "14665" }, compareAtPrice: { amount: "16665" } } } },
-  plainDescription: "<p>Wine-maroon florals.</p>",
+  plainDescription: "<p>Wine-maroon florals.</p><p><span style=\"font-weight: 700\">Care</span><br>Dry clean only.</p>",
   infoSections: [{ title: "Care", plainDescription: "<p>Dry clean only</p>" }],
   directCategoriesInfo: { categories: [{ id: "c1" }] },
   options: [{ id: "o1", name: "Size", choicesSettings: { choices: [{ choiceId: "s", name: "S", inStock: false }, { choiceId: "m", name: "M" }] } }],
@@ -66,9 +67,20 @@ global.fetch = async (url, opts = {}) => {
     lineItems: [{ productName: { original: "Maroon Floral Lehenga" }, quantity: 2, price: { amount: "14665" }, totalPriceBeforeTax: { amount: "29330" },
       image: "wix:image://v1/abc~mv2.jpg/x.jpg", descriptionLines: [{ name: { original: "Size" }, plainText: { original: "M" } }], physicalProperties: { sku: "SS-001" } }] } });
   if (u.pathname.startsWith("/ecom/v1/orders/")) return ok({ message: "not found" }, 404);
+  if (u.pathname === "/ecom/v1/checkouts/cart1") return ok({ checkout: { id: "cart1", completed: false, currency: "INR", buyerInfo: { email: "riya@example.com" },
+    priceSummary: { subtotal: { amount: "14665" }, total: { amount: "14665" } },
+    shippingInfo: { shippingDestination: { address: { addressLine1: "12 Lake Road", city: "Kolkata", country: "IN" }, contactDetails: { firstName: "Riya", lastName: "Sen" } } },
+    lineItems: [{ productName: { original: "Maroon Floral Lehenga" }, quantity: 1, price: { amount: "14665" }, totalPriceBeforeTax: { amount: "14665" },
+      media: "wix:image://v1/abc~mv2.jpg/x.jpg", descriptionLines: [{ name: { original: "Size" }, plainText: { original: "M" } }] }] } });
+  if (u.pathname === "/wix-data/v2/items" && opts.method === "POST") {
+    if (body.dataCollectionId !== "CheckoutCancellations") return ok({ message: "WDE0025: collection does not exist" }, 404);
+    recorded.push(body.dataItem.data); return ok({ dataItem: { id: "row1", data: body.dataItem.data } });
+  }
   if (u.pathname === "/headless/v1/redirect-session") {
     if (body.ecomCheckout.checkoutId !== "cart1") throw new Error("bad checkout id");
     if (body.callbacks.thankYouPageUrl !== "https://sanjh.wix-site-host.com/order") throw new Error("thank-you page is not /order");
+    if (body.callbacks.postFlowUrl !== "https://sanjh.wix-site-host.com/order?checkout=cancelled") throw new Error("leaving payment does not go to the cancelled page");
+    if (body.callbacks.cartPageUrl !== "https://sanjh.wix-site-host.com/order?checkout=cancelled&via=bag") throw new Error("back-to-bag does not go to the cancelled page");
     return ok({ redirectSession: { fullUrl: "https://checkout.wix.com/xyz" } });
   }
   return ok({ message: "not mocked " + u.pathname }, 404);
@@ -87,7 +99,8 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(p.cols.includes("bridal") && p.occasion === "Bridal", "Wix category mapped to site collection");
   assert(p.sizes.join() === "S,M" && p.soldOut.join() === "S", "sizes and sold-out sizes mapped");
   assert(p.variants.length === 2 && p.variants[1].choiceIds.o1 === "m", "variants carry option→choice ids");
-  assert(p.desc === "Wine-maroon florals." && p.details[0] === "Care: Dry clean only", "description and info sections mapped");
+  assert(p.desc === "Wine-maroon florals. Care: Dry clean only." && p.details[0] === "Care: Dry clean only", "description and info sections mapped");
+  assert(p.descBlocks.length === 2 && p.descBlocks[0].title === "" && p.descBlocks[1].title === "Care" && p.descBlocks[1].text === "Dry clean only.", "bold Wix headings become titled description blocks (no run-together text)");
   const brides = await W.loadBrides("Brides");
   assert(brides.map(b => b.name).join() === "Aisha,Riya,Meera", "brides sorted by Sort Order, unsorted last; photo-less skipped");
   assert(brides[0].home === true && brides[1].home === false && brides[0].link === "product.html?p=x", "bride homepage flag and outfit link read");
@@ -103,6 +116,15 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(c.count === 3, "update line quantity");
   await W.checkout();
   assert(location.href === "https://checkout.wix.com/xyz", "checkout redirects to Wix hosted checkout");
+  const pend = JSON.parse(localStorage.getItem(W.pendingKey) || "null");
+  assert(pend && pend.id === "cart1" && pend.at > 0, "checkout remembers which checkout the buyer went to pay");
+  const k = await W.getCheckout("cart1");
+  assert(k.completed === false && k.total === 14665 && k.items[0].name === "Maroon Floral Lehenga" && k.items[0].desc[0] === "Size: M", "unpaid checkout read back with its items and value");
+  assert(k.email === "riya@example.com" && k.shipTo.name === "Riya Sen" && k.items[0].image.includes("abc~mv2.jpg"), "checkout buyer, address and line image mapped");
+  await W.recordCancellation("CheckoutCancellations", { reference: "SS-CART1", amount: 14665 });
+  assert(recorded.length === 1 && recorded[0].reference === "SS-CART1", "cancelled payment saved to the Wix CMS collection");
+  let noCol = null; try { await W.recordCancellation("", {}); } catch (e) { noCol = e; }
+  assert(noCol && recorded.length === 1, "no collection configured -> nothing sent");
   const o = await W.getOrder("o1");
   assert(o.number === "10042" && o.paid && o.total === 28330 && o.discount === 1000 && o.coupons[0] === "SANJH10", "order totals, payment and coupon mapped");
   assert(o.items[0].qty === 2 && o.items[0].total === 29330 && o.items[0].desc[0] === "Size: M" && o.items[0].sku === "SS-001", "order line items mapped");
