@@ -562,9 +562,23 @@
 
     function quickAdd(h) {
       var p = byHandle(h); if (!p) return;
+      // Shop-list rows from Wix carry no options or variants, and Wix refuses an add without a
+      // variant, so load the full product first (once) and decide from that.
+      if (LIVE && !(p.variants || []).length && !p.fullLoaded) {
+        if (busy) return;
+        setBusy(true);
+        W.loadProduct(p.h).then(function (full) {
+          setBusy(false);
+          if (!full) { location.href = "/product?p=" + encodeURIComponent(p.h); return; }
+          p.options = full.options; p.variants = full.variants; p.sizes = full.sizes; p.soldOut = full.soldOut; p.fullLoaded = true;
+          quickAdd(h);
+        }, function () { setBusy(false); location.href = "/product?p=" + encodeURIComponent(p.h); });
+        return;
+      }
       if (LIVE && hasChoices(p)) { location.href = "/product?p=" + encodeURIComponent(p.h); return; }
       var size = (p.sizes || []).filter(function (s) { return (p.soldOut || []).indexOf(s) < 0; })[0] || "One size";
-      var variantId = LIVE && p.variants && p.variants[0] ? p.variants[0].id : undefined;
+      var inStockV = LIVE && (p.variants || []).filter(function (v) { return v.inStock; })[0];
+      var variantId = inStockV ? inStockV.id : undefined;
       addToBag(p, { label: size, variantId: variantId }).then(function () { openLayer(cartEl); }, function () {});
     }
 
