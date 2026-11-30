@@ -719,28 +719,23 @@
       var blocks = (p.descBlocks && p.descBlocks.length) ? p.descBlocks : (p.desc ? [{ title: "", text: p.desc }] : []);
       box.hidden = !blocks.length;
       if (!blocks.length) return;
-      body.innerHTML = blocks.map(function (b) {
+      var PREVIEW_WORDS = 10;
+      var words = blocks.map(function (b) { return (b.title ? b.title + ": " : "") + b.text; }).join(" ").split(/\s+/).filter(Boolean);
+      var full = blocks.map(function (b) {
         return b.title ? '<p class="pdp-desc__item"><strong>' + esc(b.title) + "</strong> " + esc(b.text) + "</p>" : "<p>" + esc(b.text) + "</p>";
       }).join("");
-      box.classList.toggle("is-open", false);
-      box.classList.toggle("is-clamped", true);
-      more.textContent = "View more"; more.setAttribute("aria-expanded", "false");
-      function fit() { // only offer "View more" when the text is actually cut off
-        if (box.classList.contains("is-open")) return;
-        var cut = body.scrollHeight > body.clientHeight + 2;
-        more.hidden = !cut; box.classList.toggle("is-clamped", cut);
+      // Short text (a couple of words over the limit) is simply shown in full
+      var short = words.length <= PREVIEW_WORDS + 2;
+      var preview = "<p>" + esc(words.slice(0, PREVIEW_WORDS).join(" ").replace(/[\s,;:.–-]+$/, "")) + "…</p>";
+      function draw(open) {
+        body.innerHTML = short || open ? full : preview;
+        box.classList.toggle("is-open", !!open);
+        more.textContent = open ? "View less" : "View more";
+        more.setAttribute("aria-expanded", String(!!open));
       }
-      fit();
-      if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
-      if (!more.hasAttribute("data-bound")) {
-        more.setAttribute("data-bound", "");
-        more.addEventListener("click", function () {
-          var open = box.classList.toggle("is-open");
-          more.textContent = open ? "View less" : "View more";
-          more.setAttribute("aria-expanded", String(open));
-        });
-        window.addEventListener("resize", fit);
-      }
+      more.hidden = short;
+      draw(false);
+      more.onclick = function () { draw(!box.classList.contains("is-open")); };
     }
 
     function renderPdp(p) {
