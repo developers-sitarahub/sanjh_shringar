@@ -102,13 +102,19 @@
   // Wix rich text -> [{ title, text }]: a paragraph that opens with a bold line followed by a
   // line break ("<b>Care</b><br>Dry clean only.") becomes a titled block, everything else plain text.
   function textBlocks(html) {
-    var out = [];
+    // Also handles a heading on its own line (Enter instead of Shift+Enter, or a Wix "Heading"):
+    // the paragraphs after it belong to it until the next heading.
+    var out = [], heading = "";
+    var BOLD = /^\s*(?:<(?:p|li|div)[^>]*>\s*)?<(?:strong|b|span[^>]*font-weight:\s*(?:[6-9]00|bold))[^>]*>/i;
     String(html || "").split(/<\/(?:p|li|h[1-6]|div)>/i).forEach(function (chunk) {
       var parts = chunk.split(/<br\s*\/?>/i).map(strip).filter(Boolean);
       if (!parts.length) return;
-      var bold = /^\s*(?:<(?:p|li|div|h[1-6])[^>]*>\s*)?<(?:strong|b|span[^>]*font-weight:\s*(?:[6-9]00|bold))[^>]*>/i.test(chunk);
-      if (bold && parts.length > 1) out.push({ title: parts[0], text: parts.slice(1).join(" ") });
-      else out.push({ title: "", text: parts.join(" ") });
+      var isH = /^\s*<h[1-6][^>]*>/i.test(chunk), bold = BOLD.test(chunk);
+      // whole paragraph is one short bold line (or a heading) -> it titles what follows
+      var boldOnly = bold && parts.length === 1 && strip(chunk.replace(/^[\s\S]*?<(?:strong|b|span[^>]*font-weight[^>]*)>([\s\S]*?)<\/(?:strong|b|span)>[\s\S]*$/i, "$1")) === parts[0];
+      if ((isH || boldOnly) && parts[0].length <= 60) { heading = parts[0]; return; }
+      if (bold && parts.length > 1) { heading = ""; out.push({ title: parts[0], text: parts.slice(1).join(" ") }); return; }
+      out.push({ title: heading, text: parts.join(" ") });
     });
     return out;
   }
@@ -194,6 +200,20 @@
       .map(function (c) { return catNameById[c.id] || ""; }).filter(Boolean);
     var info = (raw.infoSections || []).map(function (s) { return { title: s.title, text: strip(s.plainDescription) }; })
       .filter(function (s) { return s.text; });
+    // Per-product detail panels, all from Wix: the product's Info Sections, then every bold heading
+    // in its description ("Care", "Shipping", "Modest options"…). An Info Section wins over a
+    // description heading with the same title.
+    var descB = textBlocks(raw.plainDescription);
+    var sections = (raw.infoSections || []).map(function (s) {
+      return { title: String(s.title || "").trim(), blocks: textBlocks(s.plainDescription) };
+    }).filter(function (s) { return s.title && s.blocks.length; });
+    var infoTitles = sections.map(function (s) { return norm(s.title); });
+    descB.filter(function (b) { return b.title && infoTitles.indexOf(norm(b.title)) < 0; }).forEach(function (b) {
+      var same = sections.filter(function (s) { return norm(s.title) === norm(b.title); })[0];
+      if (same) same.blocks.push({ title: "", text: b.text }); // same heading twice in the description
+      else sections.push({ title: b.title, blocks: [{ title: "", text: b.text }] });
+    });
+    var intro = descB.filter(function (b) { return !b.title; });
     var sizeOpt = options.filter(function (o) { return /size/i.test(o.name); })[0];
     var ribbon = raw.ribbon && raw.ribbon.name;
 
@@ -203,7 +223,7 @@
       cols: colKeysFor(cats), catNames: cats,
       occasion: cats.filter(function (c) { return !/^(all|under)/i.test(c); }).slice(0, 2).join(" · ") || "Made to measure",
       tag: ribbon || null,
-      desc: blocksText(textBlocks(raw.plainDescription)), descBlocks: textBlocks(raw.plainDescription),
+      desc: blocksText(descB), descBlocks: descB, intro: intro, sections: sections,
       details: info.length ? info.map(function (s) { return s.title + ": " + s.text; }) : [],
       options: options, variants: variants,
       sizes: sizeOpt ? sizeOpt.choices.map(function (c) { return c.name; }) : [],
@@ -262,6 +282,51 @@
         });
         return out;
       });
+  }
+
+  /* ---------- Product details (Wix CMS collection, one row per product) ----------
+     Primary column "Title" = the product's name (or its slug). Optional reference column to the
+     Stores product. Every other text / rich-text column is one panel on the product page:
+     column name = panel title, column order = panel order, empty cell = no panel.
+     The collection must allow "Anyone" to read. Returns { sectionsFor(product) }. */
+  function loadProductDetails(collectionId) {
+    var none = { sectionsFor: function () { return []; } };
+    if (!collectionId) return Promise.resolve(none);
+    return Promise.all([
+      req("/wix-data/v2/collections/" + encodeURIComponent(collectionId), { method: "GET" }),
+      req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 1000 } } } })
+    ]).then(function (res) {
+      var fields = ((res[0] && res[0].collection && res[0].collection.fields) || []);
+      var cols = fields.filter(function (f) {
+        return f.key && f.key.charAt(0) !== "_" && f.key !== "title" && /^(TEXT|RICH_TEXT|RICH_CONTENT)$/.test(f.type || "TEXT");
+      });
+      var refKeys = fields.filter(function (f) { return f.type === "REFERENCE"; }).map(function (f) { return f.key; });
+      var rows = {};
+      ((res[1] && res[1].dataItems) || []).forEach(function (it) {
+        var d = it.data || {};
+        var secs = cols.map(function (f) {
+          var v = d[f.key];
+          if (v && typeof v === "object") v = v.html || v.text || "";
+          v = String(v || "");
+          var blocks = /<[a-z][\s\S]*>/i.test(v) ? textBlocks(v) : v.split(/\n+/).map(function (t) { return t.trim(); }).filter(Boolean).map(function (t) { return { title: "", text: t }; });
+          return { title: String(f.displayName || f.key).trim(), blocks: blocks };
+        }).filter(function (x) { return x.blocks.length; });
+        if (!secs.length) return;
+        var keys = [norm(d.title)];
+        refKeys.forEach(function (k) { var r = d[k]; keys.push(String(r && typeof r === "object" ? (r._id || r.id || "") : (r || ""))); });
+        keys.filter(Boolean).forEach(function (k) { rows[k] = secs; });
+      });
+      return {
+        sectionsFor: function (p) {
+          return (p && (rows[p.id] || rows[norm(p.h)] || rows[norm(p.name)])) || [];
+        }
+      };
+    });
+  }
+  // Panels in order: CMS columns first, then any Info Section / description heading not already covered
+  function mergeSections(first, rest) {
+    var seen = (first || []).map(function (x) { return norm(x.title); });
+    return (first || []).concat((rest || []).filter(function (x) { return seen.indexOf(norm(x.title)) < 0; }));
   }
 
   /* ---------- Bride gallery (CMS collection of customer photos, not products) ----------
@@ -461,6 +526,7 @@
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
+    loadProductDetails: loadProductDetails, mergeSections: mergeSections,
     getOrder: getOrder, clearCart: clearCart, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

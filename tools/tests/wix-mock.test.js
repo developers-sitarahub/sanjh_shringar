@@ -31,6 +31,8 @@ global.fetch = async (url, opts = {}) => {
   if (u.pathname === "/categories/v1/categories/query" && !body.returnNonVisibleCategories) throw new Error("hidden categories not requested");
   if (u.pathname === "/categories/v1/categories/query") return ok({ categories: [{ id: "c1", name: "Bridal" }] });
   if (u.pathname === "/stores/v3/products/search") return ok({ products: [product], pagingMetadata: { hasNext: false } });
+  if (u.pathname === "/stores/v3/products/slug/enter-style") return ok({ product: Object.assign({}, product, { slug: "enter-style", infoSections: [],
+    plainDescription: "<p>Soft florals for day weddings.</p><p><strong>Care</strong></p><p>Dry clean only.</p><p>Store folded.</p><h3>Shipping</h3><p>Ships in 3 weeks.</p><p><span style=\"font-weight: 700\">Group orders</span><br>Message us for 4+.</p>" }) });
   if (u.pathname.startsWith("/stores/v3/products/slug/")) return ok({ product });
   if (u.pathname === "/ecom/v2/carts/current" && (opts.method === "GET")) return cart ? ok({ cart }) : ok({}, 404);
   if (u.pathname === "/ecom/v2/carts/current/add-line-items") {
@@ -52,6 +54,14 @@ global.fetch = async (url, opts = {}) => {
     cart.lineItems = cart.lineItems.filter(li => !body.lineItemIds.includes(li.id));
     return ok({ cart });
   }
+  if (u.pathname === "/wix-data/v2/collections/ProductDetails") return ok({ collection: { id: "ProductDetails", fields: [
+    { key: "title", displayName: "Product", type: "TEXT" }, { key: "_id", displayName: "ID", type: "TEXT" },
+    { key: "customisation", displayName: "Customisation", type: "TEXT" }, { key: "fabric", displayName: "Fabric & work", type: "RICH_TEXT" },
+    { key: "care", displayName: "Care", type: "TEXT" }, { key: "photo", displayName: "Photo", type: "IMAGE" },
+    { key: "product", displayName: "Product link", type: "REFERENCE" } ] } });
+  if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "ProductDetails") return ok({ dataItems: [
+    { data: { title: "Maroon Floral Lehenga", customisation: "Free custom sizing.\nSleeves on request.", fabric: "<p>Georgette with <b>zari</b> work.</p>", care: "", photo: "x" } },
+    { data: { title: "Something else", product: "p-other", care: "Hand wash." } } ] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Brides") return ok({ dataItems: [
     { data: { title: "Riya", photo: "wix:image://v1/r1~mv2.jpg/r.jpg", caption: "Maroon Floral", sortOrder: 2, product: "p1", review: "Fit like a dream", rating: 5, _createdDate: { $date: "2026-01-01T00:00:00Z" } } },
     { data: { title: "Aisha", photo: "wix:image://v1/a1~mv2.jpg/a.jpg", showOnHomepage: true, outfitLink: { url: "product.html?p=x" }, sortOrder: 1 } },
@@ -100,6 +110,12 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(p.sizes.join() === "S,M" && p.soldOut.join() === "S", "sizes and sold-out sizes mapped");
   assert(p.variants.length === 2 && p.variants[1].choiceIds.o1 === "m", "variants carry option→choice ids");
   assert(p.desc === "Wine-maroon florals. Care: Dry clean only." && p.details[0] === "Care: Dry clean only", "description and info sections mapped");
+  assert(p.intro.length === 1 && p.intro[0].text === "Wine-maroon florals.", "description intro excludes the headed parts");
+  assert(p.sections.map(s => s.title).join() === "Care" && p.sections[0].blocks[0].text === "Dry clean only", "Info Section wins over the description heading with the same title");
+  const e2 = await W.loadProduct("enter-style");
+  assert(e2.intro.map(b => b.text).join("|") === "Soft florals for day weddings.", "Enter-style description: intro is only the opening text");
+  assert(e2.sections.map(s => s.title + "=" + s.blocks.map(b => b.text).join("/")).join("|") === "Care=Dry clean only./Store folded.|Shipping=Ships in 3 weeks.|Group orders=Message us for 4+.",
+    "bold line on its own (Enter), Wix heading, and bold + Shift+Enter all become panels");
   assert(p.descBlocks.length === 2 && p.descBlocks[0].title === "" && p.descBlocks[1].title === "Care" && p.descBlocks[1].text === "Dry clean only.", "bold Wix headings become titled description blocks (no run-together text)");
   const brides = await W.loadBrides("Brides");
   assert(brides.map(b => b.name).join() === "Aisha,Riya,Meera", "brides sorted by Sort Order, unsorted last; photo-less skipped");
@@ -107,6 +123,14 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(brides[1].photo.includes("static.wixstatic.com/media/r1~mv2.jpg") && brides[1].caption === "Maroon Floral", "bride photo URL and caption built");
   assert(brides[1].productId === "p1" && brides[1].review === "Fit like a dream" && brides[1].rating === 5 && brides[0].rating === 0, "bride outfit product, review and stars read");
   assert((await W.loadBrides("")).length === 0, "no bride collection configured -> empty gallery");
+  const D = await W.loadProductDetails("ProductDetails");
+  const ds = D.sectionsFor(p);
+  assert(ds.map(s => s.title).join("|") === "Customisation|Fabric & work", "CMS columns become panels in column order; empty cells and non-text columns skipped");
+  assert(ds[0].blocks.map(b => b.text).join("/") === "Free custom sizing./Sleeves on request." && ds[1].blocks[0].text === "Georgette with zari work.", "panel text from plain and rich-text cells");
+  assert(D.sectionsFor({ id: "p-other", h: "x", name: "y" })[0].title === "Care", "row can match a product through a reference column");
+  const merged = W.mergeSections(ds, p.sections);
+  assert(merged.map(s => s.title).join("|") === "Customisation|Fabric & work|Care", "CMS panels first, then Wix sections not already covered");
+  assert((await W.loadProductDetails("")).sectionsFor(p).length === 0, "no details collection configured -> no CMS panels");
   let c = await W.getCart();
   assert(c.lines.length === 0, "empty cart when Wix returns 404");
   c = await W.addToCart("p1", "v-m", 2);

@@ -1829,3 +1829,11 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
 .btn.is-soldout:hover { background: var(--sand); color: #8F7A84; transform: none; }
 .opt__stock { margin-top: 10px; font-size: var(--fs-sm); color: var(--maroon); }
 .opt__stock a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
+
+/* ---------- Product detail panels (built from Wix per product) ---------- */
+.acc details > div p + p { margin-top: 8px; }
+.acc details > div strong { color: var(--maroon-ink); font-weight: 600; }
+.acc__policy { margin-top: 18px; font-size: var(--fs-sm); }
+.acc__policy a { color: var(--maroon); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
+.acc__policy a:hover { color: #9A1244; }
+.acc[hidden] + .acc__policy { margin-top: 0; }

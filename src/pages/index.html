@@ -25,22 +25,11 @@ BODY: home
     <h1 class="x-display" data-cms="hero.title"></h1>
     <div class="x-hero__actions">
       <a href="/shop?c=bridal" class="btn btn--light" data-cms="hero.button1" data-cms-href="hero.button1"></a>
-      <a href="/contact#book" class="x-link x-link--light" data-cms-href="hero.button2"><span data-cms="hero.button2"></span> <svg class="icon"><use href="#i-arrow"/></svg></a>
     </div>
   </div>
   <a href="/product" class="x-hero__tag" data-hero-link hidden>
     <span data-hero-name></span><strong data-hero-price></strong>
   </a>
-</section>
-
-<!-- ============ PROMISE STRIP ============ -->
-<section class="x-strip" aria-label="Our promises" data-cms-section="promise">
-  <ul class="container x-strip__list">
-    <li><svg class="icon"><use href="#i-ruler"/></svg><span data-cms="promise.1"></span></li>
-    <li><svg class="icon"><use href="#i-video"/></svg><span data-cms="promise.2"></span></li>
-    <li><svg class="icon"><use href="#i-refresh"/></svg><span data-cms="promise.3"></span></li>
-    <li><svg class="icon"><use href="#i-truck"/></svg><span data-cms="promise.4"></span></li>
-  </ul>
 </section>
 
 <!-- ============ CATEGORY TILES ============ -->
@@ -86,16 +75,6 @@ BODY: home
   <div class="rail" id="bridal-rail" data-grid data-collection="bridal" data-category="Homepage Wedding Edit" data-limit="8"></div>
 </section>
 
-<!-- ============ STORY: SANJH ============ -->
-<section class="x-story" data-cms-section="story">
-  <div class="x-story__img media"><img alt="" loading="lazy" data-cms-img="story.image" data-img-fallback="bridal" hidden></div>
-  <div class="x-story__copy reveal">
-    <p class="x-giant">Sanjh<span class="hindi" lang="hi">साँझ</span></p>
-    <p class="x-story__line" data-cms="story.line"></p>
-    <a href="/about" class="x-link x-link--light" data-cms-href="story.link"><span data-cms="story.link"></span> <svg class="icon"><use href="#i-arrow"/></svg></a>
-  </div>
-</section>
-
 <!-- ============ BRIDAL CIRCLE ============ -->
 <section class="x-section" data-cms-section="circle">
   <div class="container">
@@ -105,7 +84,6 @@ BODY: home
     <div class="x-circle" data-home-list="Homepage Bridal Circle" data-home-fallback="bridesmaids" data-tpl="circle" data-limit="5"></div>
     <div class="x-center">
       <a href="/shop?c=bridesmaids" class="btn btn--primary" data-cms="circle.button1" data-cms-href="circle.button1"></a>
-      <a href="/contact#group" class="x-link" data-cms-href="circle.button2"><span data-cms="circle.button2"></span> <svg class="icon"><use href="#i-arrow"/></svg></a>
     </div>
   </div>
 </section>
@@ -121,28 +99,15 @@ BODY: home
   </div>
 </section>
 
-<!-- ============ HOW IT WORKS ============ -->
-<section class="x-section" data-cms-section="steps">
-  <div class="container">
-    <div class="x-head x-head--center"><h2 class="x-h2" data-cms="steps.title"></h2></div>
-    <ol class="x-steps">
-      <li class="reveal"><span class="x-steps__n">1</span><svg class="icon"><use href="#i-video"/></svg><h3 data-cms="step.1.title"></h3><p data-cms="step.1.text"></p></li>
-      <li class="reveal" data-delay="80"><span class="x-steps__n">2</span><svg class="icon"><use href="#i-ruler"/></svg><h3 data-cms="step.2.title"></h3><p data-cms="step.2.text"></p></li>
-      <li class="reveal" data-delay="160"><span class="x-steps__n">3</span><svg class="icon"><use href="#i-gift"/></svg><h3 data-cms="step.3.title"></h3><p data-cms="step.3.text"></p></li>
-    </ol>
-    <div class="x-center"><a href="/contact#book" class="btn btn--primary" data-cms="steps.button" data-cms-href="steps.button"></a></div>
-  </div>
-</section>
-
 <!-- ============ QUOTE ============ -->
-<!-- Customer reviews: filled from the "Brides" CMS entries that have "Her review" (rotating).
-     quote.show = no hides it; = yes also allows the quote.text row when there are no reviews. -->
+<!-- Customer reviews: only from the "Brides" CMS entries that have "Her review" (rotating).
+     Hidden until one exists; quote.show = no always hides it. -->
 <section class="x-quote" data-cms-section="quote" data-default-hidden hidden>
-  <div class="x-quote__img media"><img alt="" loading="lazy" data-cms-img="quote.image" hidden></div>
+  <div class="x-quote__img media"><img alt="" loading="lazy" data-review-img hidden></div>
   <figure class="x-quote__body reveal">
     <div class="stars" aria-label="5 out of 5 stars"><svg class="icon icon--fill"><use href="#i-star"/></svg><svg class="icon icon--fill"><use href="#i-star"/></svg><svg class="icon icon--fill"><use href="#i-star"/></svg><svg class="icon icon--fill"><use href="#i-star"/></svg><svg class="icon icon--fill"><use href="#i-star"/></svg></div>
-    <blockquote data-cms="quote.text"></blockquote>
-    <figcaption data-cms="quote.caption"></figcaption>
+    <blockquote></blockquote>
+    <figcaption></figcaption>
   </figure>
 </section>
 

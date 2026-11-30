@@ -15,6 +15,10 @@ window.SS_WIX = {
      Shown on the homepage (#SanjhShringarBride row) and the Our Story page. */
   bridesCollection: "Brides",
 
+  /* ID of the Wix CMS collection with each product's detail panels (one row per product,
+     one column per panel). Shown in the CMS as "Product Details". See wix-kit/ADD-PRODUCT-DETAILS.md. */
+  detailsCollection: "ProductDetails",
+
   /* ID of the Wix CMS collection that records payments buyers cancelled
      (left the Wix payment page without paying). "Anyone" must be allowed to add items.
      See wix-kit/RECORD-CANCELLED-PAYMENTS.md. */

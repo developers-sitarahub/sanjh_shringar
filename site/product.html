@@ -62,11 +62,6 @@
 
 <a class="skip-link" href="#main">Skip to content</a>
 
-<!-- ============ ANNOUNCEMENT BAR ============ -->
-<div class="announce" role="region" aria-label="Store announcements">
-  <p><span data-cms="announcement.text">Free custom sizing on every outfit</span> · <a href="/contact#book" data-cms="announcement.link" data-cms-href="announcement.link">Book a styling call</a></p>
-</div>
-
 <!-- ============ HEADER ============ -->
 <header class="header">
   <div class="container header__bar">
@@ -221,28 +216,9 @@
         </div>
       </div>
 
-      <div class="acc">
-        <details open>
-          <summary>Details &amp; craftsmanship <svg class="icon"><use href="#i-chev"/></svg></summary>
-          <div><ul data-pdp-details></ul></div>
-        </details>
-        <details>
-          <summary>Customisation options <svg class="icon"><use href="#i-chev"/></svg></summary>
-          <div><p>All at no extra charge: your exact measurements, sleeve length, neckline depth, skirt length for your heel height, lining and extra can-can. Ask your stylist about colour changes.</p></div>
-        </details>
-        <details>
-          <summary>Shipping &amp; delivery <svg class="icon"><use href="#i-chev"/></svg></summary>
-          <div><p>Made-to-order pieces are dispatched in about 3 weeks, with tracked shipping across India. International shipping is available on request.</p><p>Need it urgently? Message us before you order.</p></div>
-        </details>
-        <details>
-          <summary>Care instructions <svg class="icon"><use href="#i-chev"/></svg></summary>
-          <div><ul><li>Dry clean only</li><li>Store folded in a muslin cloth, with embroidery facing inward</li><li>Keep away from perfume and direct sunlight</li></ul></div>
-        </details>
-        <details>
-          <summary>Exchanges &amp; alterations <svg class="icon"><use href="#i-chev"/></svg></summary>
-          <div><p>Custom pieces can't be returned. Any fit issue or manufacturing defect is fixed for free. Please contact us within 48 hours of delivery. <a href="/policies#exchanges" style="color:var(--maroon);text-decoration:underline">Full policy</a></p></div>
-        </details>
-      </div>
+      <!-- Detail panels: built per product from Wix (Info Sections + bold headings in the description) -->
+      <div class="acc" data-pdp-acc hidden></div>
+      <p class="acc__policy"><a href="/policies">Shipping, exchanges &amp; size guide</a></p>
     </div>
 
     <div class="buy">
@@ -350,19 +326,6 @@
   <div><span data-sticky-name></span><strong data-sticky-price></strong></div>
   <button class="btn btn--primary" data-sticky-add>Add to bag</button>
 </div>
-
-<!-- ============ NEWSLETTER ============ -->
-<section class="x-join section--motif">
-  <div class="container x-join__inner">
-    <h2 class="x-h2" data-cms="join.title">Join the <em>Sanjh Circle</em></h2>
-    <form id="join-form" novalidate class="x-join__form">
-      <label for="join-email" class="sr-only">Email address</label>
-      <input class="input" id="join-email" type="email" name="email" autocomplete="email" placeholder="Your email for early access" required aria-describedby="join-msg">
-      <button type="submit" class="btn btn--gold">Join</button>
-      <p class="form-msg" id="join-msg" role="status" aria-live="polite"></p>
-    </form>
-  </div>
-</section>
 
 </main>
 

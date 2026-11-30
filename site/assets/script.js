@@ -211,7 +211,7 @@
     $$("[data-cms-section]").forEach(function (s) {
       var v = get(s.getAttribute("data-cms-section") + ".show", "text").trim().toLowerCase();
       if (/^(no|hide|hidden|off|false|0)$/.test(v)) s.hidden = true;
-      else if (/^(yes|show|on|true|1)$/.test(v) && !s.hasAttribute("data-empty")) s.hidden = false;
+      else if (/^(yes|show|on|true|1)$/.test(v) && !s.hasAttribute("data-empty") && !s.hasAttribute("data-default-hidden")) s.hidden = false;
     });
     $$("[data-cms]").forEach(function (el) { var t = get(el.getAttribute("data-cms"), "text"); if (t) el.innerHTML = md(t); });
     $$("[data-cms-href]").forEach(function (el) { var l = get(el.getAttribute("data-cms-href"), "link"); if (l) el.setAttribute("href", l); });
@@ -383,8 +383,8 @@
   }
 
   /* Reviews: Brides entries with "Her review" filled in fill the homepage quote section
-     (one at a time, changing every 7 seconds). Without any, the quote.* rows are used
-     only when quote.show = yes. quote.show = no always hides it. */
+     (one at a time, changing every 7 seconds). Hidden until one exists; quote.show = no
+     always hides it. No review text is typed into the site or the Homepage Content rows. */
   function stars(n) {
     var one = '<svg class="icon icon--fill"><use href="#i-star"/></svg>', s = "";
     for (var i = 0; i < n; i++) s += one;
@@ -397,7 +397,7 @@
     var R = B.filter(function (b) { return b.review; });
     if (!R.length || /^(no|hide|hidden|off|false|0)$/.test(show)) return;
     R = R.slice(0, C && C["quote.count"] ? countFor(sec, C) : 6);
-    var im = $("[data-cms-img='quote.image']", sec), bq = $("blockquote", sec), cap = $("figcaption", sec), st = $(".stars", sec);
+    var im = $("[data-review-img]", sec), bq = $("blockquote", sec), cap = $("figcaption", sec), st = $(".stars", sec);
     var i = 0;
     function put(b) {
       if (im) { im.src = b.photo; im.alt = b.name ? b.name + ", a Sanjh Shringar bride" : "A Sanjh Shringar bride"; im.hidden = false; }
@@ -709,14 +709,24 @@
             return base ? Object.assign({}, base, full, { cols: base.cols.length ? base.cols : full.cols }) : full;
           }).catch(function () { return base || null; })
         : Promise.resolve(base || null);
-      pdpP.then(renderPdp);
+      // Per-product detail panels from the "Product Details" CMS collection (if set up)
+      var detailsP = LIVE && W.loadProductDetails
+        ? W.loadProductDetails((window.SS_WIX || {}).detailsCollection).catch(function (e) {
+            if (window.console) console.warn("Product Details collection not loaded:", e && e.message); return null;
+          })
+        : Promise.resolve(null);
+      Promise.all([pdpP, detailsP]).then(function (r) {
+        var prod = r[0];
+        if (prod && r[1]) prod.sections = W.mergeSections(r[1].sectionsFor(prod), prod.sections);
+        renderPdp(prod);
+      });
     }
 
     // Description: short preview with "View more" (Wix bold headings become labelled lines)
     function renderDesc(p) {
       var box = $("[data-pdp-desc-wrap]"), body = $("[data-pdp-desc]"), more = $("[data-pdp-more]");
       if (!box) return;
-      var blocks = (p.descBlocks && p.descBlocks.length) ? p.descBlocks : (p.desc ? [{ title: "", text: p.desc }] : []);
+      var blocks = p.intro ? p.intro : (p.descBlocks && p.descBlocks.length) ? p.descBlocks : (p.desc ? [{ title: "", text: p.desc }] : []);
       box.hidden = !blocks.length;
       if (!blocks.length) return;
       var PREVIEW_WORDS = 10;
@@ -736,6 +746,21 @@
       more.hidden = short;
       draw(false);
       more.onclick = function () { draw(!box.classList.contains("is-open")); };
+    }
+
+    // Detail panels: one per section the product has in Wix; none -> the block is hidden
+    function renderSections(p) {
+      var acc = $("[data-pdp-acc]");
+      if (!acc) return;
+      var secs = p.sections || [];
+      acc.hidden = !secs.length;
+      acc.innerHTML = secs.map(function (s, i) {
+        var body = s.blocks.map(function (b) {
+          return "<p>" + (b.title ? "<strong>" + esc(b.title) + ":</strong> " : "") + esc(b.text) + "</p>";
+        }).join("");
+        return "<details" + (i === 0 ? " open" : "") + "><summary>" + esc(s.title) +
+          ' <svg class="icon"><use href="#i-chev"/></svg></summary><div>' + body + "</div></details>";
+      }).join("");
     }
 
     function renderPdp(p) {
@@ -778,7 +803,7 @@
       $("[data-pdp-occasion]").textContent = p.occasion || "";
       $("[data-pdp-name]").textContent = p.name;
       renderDesc(p);
-      $("[data-pdp-details]").innerHTML = (p.details || []).map(function (d) { return "<li>" + esc(d) + "</li>"; }).join("") || "<li>Made to your measurements</li>";
+      renderSections(p);
       $("[data-pdp-tags]").innerHTML = p.tag && !p.was ? '<span class="tag tag--gold">' + esc(p.tag) + "</span>" : "";
 
       function showPrice(price, was) {
