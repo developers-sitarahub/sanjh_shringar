@@ -333,6 +333,44 @@
     return (first || []).concat((rest || []).filter(function (x) { return seen.indexOf(norm(x.title)) < 0; }));
   }
 
+  /* ---------- Instagram reels (CMS collection "Reels") ----------
+     One row per reel: Reel Link (paste the reel's Instagram link), Sort Order (1, 2, 3 ... lowest
+     first), Show (untick to hide it for now), Title (optional, only for you / screen readers).
+     Returns [{ id, link, title }]; the homepage shows each with its cover from /reel-cover/<id>. */
+  var REEL_ID = /instagram\.com\/(?:[A-Za-z0-9_.]+\/)?(?:reels?|p|tv)\/([A-Za-z0-9_-]{5,40})/i;
+  function reelId(v) {
+    if (v && typeof v === "object") v = v.url || v.href || v.link || "";
+    var m = String(v || "").match(REEL_ID);
+    return m ? m[1] : "";
+  }
+  function loadReels(collectionId) {
+    if (!collectionId) return Promise.resolve([]);
+    return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 100 } } } })
+      .then(function (r) {
+        var dateOf = function (v) { return Date.parse((v && (v.$date || v)) || "") || 0; };
+        var seen = {};
+        return ((r && r.dataItems) || []).map(function (it, idx) {
+          var d = it.data || {}, f = {};
+          Object.keys(d).forEach(function (k) { f[norm(k)] = d[k]; });
+          var id = reelId(f.reellink || f.link || f.url || f.reel || f.instagramlink || f.instagram || f.title);
+          var show = f.show != null ? f.show : f.visible;
+          var order = Number(f.sortorder != null ? f.sortorder : f.order);
+          var title = String(f.title || "").trim();
+          return {
+            id: id, link: "https://www.instagram.com/reel/" + id + "/",
+            title: reelId(title) ? "" : title,
+            show: show == null || show === "" || show === true || /^(yes|true|1|show)$/i.test(String(show)),
+            order: isNaN(order) || f.sortorder === "" || f.order === "" ? Infinity : order,
+            date: dateOf(f.createddate || it.createdDate), idx: idx
+          };
+        }).filter(function (x) {
+          if (!x.id || !x.show || seen[x.id]) return false;
+          seen[x.id] = true; return true;
+        }).sort(function (a, b) { return a.order - b.order || a.date - b.date || a.idx - b.idx; })
+          .map(function (x) { return { id: x.id, link: x.link, title: x.title }; });
+      });
+  }
+
   /* ---------- Bride gallery (CMS collection of customer photos, not products) ----------
      Fields: Title (bride's name), Photo (image), Caption, Outfit she wore (reference to a
      Wix Stores product), Outfit Link (fallback), Her review, Stars (1-5), Show on Homepage, Sort Order. */
@@ -530,7 +568,7 @@
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
-    loadProductDetails: loadProductDetails, mergeSections: mergeSections,
+    loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
     getOrder: getOrder, clearCart: clearCart, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

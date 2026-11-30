@@ -63,6 +63,13 @@ global.fetch = async (url, opts = {}) => {
     { data: { title: "Maroon Floral Lehenga", customisation: "Free custom sizing.\nSleeves on request.", fabric: "<p>Georgette with <b>zari</b> work.</p>", care: "", photo: "x" } },
     { data: { title: "Something else", product: "p-other", care: "Hand wash." } },
     { data: { title: "Old name before a rename", productId: "p-text-id", customisation: "Sleeves free." } } ] });
+  if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Reels") return ok({ dataItems: [
+    { data: { title: "Bridal dreams", reelLink: "https://www.instagram.com/reel/Dd6gIDYKSGO/?igsh=abc", sortOrder: 2 } },
+    { data: { title: "Mind", reelLink: { url: "https://www.instagram.com/sanjhshringar/reel/DeG7mGTqC60/" }, sortOrder: 1 } },
+    { data: { title: "Hidden one", reelLink: "https://www.instagram.com/reel/HiddenReel1/", sortOrder: 0, show: false } },
+    { data: { title: "Not a reel", reelLink: "https://example.com/video" } },
+    { data: { title: "https://www.instagram.com/p/Dcu_8JKJsw2/", _createdDate: { $date: "2026-01-01T00:00:00Z" } } },
+    { data: { title: "Duplicate", reelLink: "https://instagram.com/reels/Dd6gIDYKSGO", sortOrder: 5 } } ] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Brides") return ok({ dataItems: [
     { data: { title: "Riya", photo: "wix:image://v1/r1~mv2.jpg/r.jpg", caption: "Maroon Floral", sortOrder: 2, product: "p1", review: "Fit like a dream", rating: 5, _createdDate: { $date: "2026-01-01T00:00:00Z" } } },
     { data: { title: "Aisha", photo: "wix:image://v1/a1~mv2.jpg/a.jpg", showOnHomepage: true, outfitLink: { url: "product.html?p=x" }, sortOrder: 1 } },
@@ -124,6 +131,11 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(brides[1].photo.includes("static.wixstatic.com/media/r1~mv2.jpg") && brides[1].caption === "Maroon Floral", "bride photo URL and caption built");
   assert(brides[1].productId === "p1" && brides[1].review === "Fit like a dream" && brides[1].rating === 5 && brides[0].rating === 0, "bride outfit product, review and stars read");
   assert((await W.loadBrides("")).length === 0, "no bride collection configured -> empty gallery");
+  const reels = await W.loadReels("Reels");
+  assert(reels.map(r => r.id).join() === "DeG7mGTqC60,Dd6gIDYKSGO,Dcu_8JKJsw2", "reels in Sort Order (unnumbered last); hidden, non-Instagram and duplicate links skipped");
+  assert(reels[0].link === "https://www.instagram.com/reel/DeG7mGTqC60/" && reels[0].title === "Mind" && reels[2].title === "", "reel link cleaned up from any Instagram link form; a link typed in Title still works");
+  assert(W.reelId("https://www.instagram.com/reel/DeG7mGTqC60/?lqvp=MXVi") === "DeG7mGTqC60" && W.reelId("nope") === "", "reel id read from a shared link with tracking text");
+  assert((await W.loadReels("")).length === 0, "no reels collection configured -> no reels");
   const D = await W.loadProductDetails("ProductDetails");
   const ds = D.sectionsFor(p);
   assert(ds.map(s => s.title).join("|") === "Customisation|Fabric & work", "CMS columns become panels in column order; empty cells and non-text columns skipped");

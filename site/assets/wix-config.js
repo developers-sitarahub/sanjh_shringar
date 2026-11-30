@@ -19,6 +19,10 @@ window.SS_WIX = {
      one column per panel). Shown in the CMS as "Product Details". See wix-kit/ADD-PRODUCT-DETAILS.md. */
   detailsCollection: "ProductDetails",
 
+  /* ID of the Wix CMS collection with the Instagram reels shown on the homepage ("See it move").
+     One row per reel: Reel Link, Sort Order, Show. Shown in the CMS as "Reels". See wix-kit/ADD-REELS.md. */
+  reelsCollection: "Reels",
+
   /* ID of the Wix CMS collection that records payments buyers cancelled
      (left the Wix payment page without paying). "Anyone" must be allowed to add items.
      See wix-kit/RECORD-CANCELLED-PAYMENTS.md. */

@@ -953,11 +953,27 @@
      STATIC FEATURES (no product data needed)
      ========================================================================== */
 
-  // Reel covers come live from Instagram (/reel-cover/<id>); if one fails, hide it so the card stays clean
-  $$(".reel img").forEach(function (img) {
-    var miss = function () { img.style.visibility = "hidden"; };
-    if (img.complete && !img.naturalWidth) miss(); else img.addEventListener("error", miss);
-  });
+  // Homepage reels from the Wix CMS "Reels" collection: one card per reel, in Sort Order.
+  // The cover comes live from Instagram via /reel-cover/<id>; the card opens the reel on Instagram.
+  var reelsGrid = $("[data-reels-grid]");
+  if (reelsGrid) {
+    var reelsId = (window.SS_WIX || {}).reelsCollection;
+    (W && W.loadReels && reelsId ? W.loadReels(reelsId) : Promise.resolve([])).catch(function (e) {
+      console.warn("[Sanjh Shringar] Reels unavailable:", e && e.message); return [];
+    }).then(function (list) {
+      reelsGrid.innerHTML = list.map(function (r) {
+        var name = r.title || "Sanjh Shringar reel";
+        return '<div class="reel-slot"><a class="reel" href="' + esc(r.link) + '" target="_blank" rel="noopener" aria-label="Watch on Instagram: ' + esc(name) + '">' +
+          '<img src="/reel-cover/' + esc(r.id) + '" alt="' + esc(name) + '" width="720" height="1280" loading="lazy" decoding="async">' +
+          '<span class="reel__play" aria-hidden="true"></span></a></div>';
+      }).join("");
+      reelsGrid.hidden = !list.length;
+      // If a cover can't load, hide the broken image so the card stays clean
+      $$("img", reelsGrid).forEach(function (img) {
+        img.addEventListener("error", function () { img.style.visibility = "hidden"; });
+      });
+    });
+  }
   // "Copy @handle" button, so a customer can paste it when tagging us
   $$("[data-copy-handle]").forEach(function (b) {
     b.addEventListener("click", function () {

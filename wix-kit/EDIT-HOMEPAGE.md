@@ -2,11 +2,12 @@
 
 Everything on the homepage comes from your Wix dashboard. Changes show on the next page refresh; you never need to re-upload or deploy the site.
 
-There are three places:
+There are four places:
 
 1. **CMS → Homepage Content**: all text, buttons, links, section photos, which sections show, their order and how many items they show.
 2. **Store Products → Categories → "Homepage …"**: which products appear in each homepage product section.
 3. **CMS → Brides**: customer and bride photos and reviews (see `ADD-BRIDE-PHOTOS.md`).
+4. **CMS → Reels**: the Instagram reels in "See it move" (see `ADD-REELS.md`).
 
 ## 1. Homepage Content (CMS)
 
@@ -26,6 +27,7 @@ Each row has a **Title** (the key, don't rename it), **Text**, **Link** and **Im
 | How it works | `steps` | 3 steps + button |
 | Reviews | `quote` | Customer reviews from CMS → Brides |
 | Bride photos | `insta` | #SanjhShringarBride photo row |
+| Instagram reels | `reels` | "See it move" reel covers from CMS → Reels (see `ADD-REELS.md`) |
 
 For each section there are these rows:
 
