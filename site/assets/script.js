@@ -202,7 +202,8 @@
       var parent = secs[0].parentNode, anchor = secs[secs.length - 1].nextSibling;
       secs.map(function (s, i) {
         var o = parseFloat(get(s.getAttribute("data-cms-section") + ".order", "text"));
-        return { el: s, k: isNaN(o) ? i + 1 : o, i: i };
+        var d = parseFloat(s.getAttribute("data-order")); // built-in position for sections without a Wix row
+        return { el: s, k: !isNaN(o) ? o : !isNaN(d) ? d : i + 1, i: i };
       }).sort(function (a, b) { return a.k - b.k || a.i - b.i; })
         .forEach(function (x) { parent.insertBefore(x.el, anchor); });
     }
@@ -951,6 +952,16 @@
   /* ==========================================================================
      STATIC FEATURES (no product data needed)
      ========================================================================== */
+
+  // "Copy @handle" button, so a customer can paste it when tagging us
+  $$("[data-copy-handle]").forEach(function (b) {
+    b.addEventListener("click", function () {
+      var h = b.getAttribute("data-copy-handle"), label = $("span", b), was = label.textContent;
+      var done = function () { label.textContent = "Copied, now tag us!"; setTimeout(function () { label.textContent = was; }, 2200); };
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(h).then(done, function () { window.open("https://www.instagram.com/sanjhshringar/", "_blank", "noopener"); });
+      else window.open("https://www.instagram.com/sanjhshringar/", "_blank", "noopener");
+    });
+  });
 
   // Help & Policies: highlight the side-menu link of the section being read
   var polNav = $(".policies__nav");
