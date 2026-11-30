@@ -717,7 +717,9 @@
         : Promise.resolve(null);
       Promise.all([pdpP, detailsP]).then(function (r) {
         var prod = r[0];
-        if (prod && r[1]) prod.sections = W.mergeSections(r[1].sectionsFor(prod), prod.sections);
+        // A product with a row in the Wix "Product Details" table shows exactly that row's columns
+        // (titles and text both from Wix). Without a row, its Wix description / info sections are used.
+        if (prod && r[1]) { var rowSecs = r[1].sectionsFor(prod); if (rowSecs.length) prod.sections = rowSecs; }
         renderPdp(prod);
       });
     }

@@ -58,10 +58,11 @@ global.fetch = async (url, opts = {}) => {
     { key: "title", displayName: "Product", type: "TEXT" }, { key: "_id", displayName: "ID", type: "TEXT" },
     { key: "customisation", displayName: "Customisation", type: "TEXT" }, { key: "fabric", displayName: "Fabric & work", type: "RICH_TEXT" },
     { key: "care", displayName: "Care", type: "TEXT" }, { key: "photo", displayName: "Photo", type: "IMAGE" },
-    { key: "product", displayName: "Product link", type: "REFERENCE" } ] } });
+    { key: "product", displayName: "Product link", type: "REFERENCE" }, { key: "productId", displayName: "Product ID", type: "TEXT" } ] } });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "ProductDetails") return ok({ dataItems: [
     { data: { title: "Maroon Floral Lehenga", customisation: "Free custom sizing.\nSleeves on request.", fabric: "<p>Georgette with <b>zari</b> work.</p>", care: "", photo: "x" } },
-    { data: { title: "Something else", product: "p-other", care: "Hand wash." } } ] });
+    { data: { title: "Something else", product: "p-other", care: "Hand wash." } },
+    { data: { title: "Old name before a rename", productId: "p-text-id", customisation: "Sleeves free." } } ] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Brides") return ok({ dataItems: [
     { data: { title: "Riya", photo: "wix:image://v1/r1~mv2.jpg/r.jpg", caption: "Maroon Floral", sortOrder: 2, product: "p1", review: "Fit like a dream", rating: 5, _createdDate: { $date: "2026-01-01T00:00:00Z" } } },
     { data: { title: "Aisha", photo: "wix:image://v1/a1~mv2.jpg/a.jpg", showOnHomepage: true, outfitLink: { url: "product.html?p=x" }, sortOrder: 1 } },
@@ -128,6 +129,8 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(ds.map(s => s.title).join("|") === "Customisation|Fabric & work", "CMS columns become panels in column order; empty cells and non-text columns skipped");
   assert(ds[0].blocks.map(b => b.text).join("/") === "Free custom sizing./Sleeves on request." && ds[1].blocks[0].text === "Georgette with zari work.", "panel text from plain and rich-text cells");
   assert(D.sectionsFor({ id: "p-other", h: "x", name: "y" })[0].title === "Care", "row can match a product through a reference column");
+  const t3 = D.sectionsFor({ id: "p-text-id", h: "new-name", name: "New Name" });
+  assert(t3.length === 1 && t3[0].title === "Customisation", "product picked by id still matches after a rename; a Product ID column is a link, never a panel");
   const merged = W.mergeSections(ds, p.sections);
   assert(merged.map(s => s.title).join("|") === "Customisation|Fabric & work|Care", "CMS panels first, then Wix sections not already covered");
   assert((await W.loadProductDetails("")).sectionsFor(p).length === 0, "no details collection configured -> no CMS panels");

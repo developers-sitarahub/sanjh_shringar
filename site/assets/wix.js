@@ -297,10 +297,13 @@
       req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 1000 } } } })
     ]).then(function (res) {
       var fields = ((res[0] && res[0].collection && res[0].collection.fields) || []);
+      // The product link: a Reference column to Stores → Products (any name), or a column called
+      // "Product" / "Product ID" even if it was imported as plain text. It is never a panel.
+      var isLink = function (f) { return f.type === "REFERENCE" || /^(product|productid|productlink|stores?product)$/.test(norm(f.key)); };
       var cols = fields.filter(function (f) {
-        return f.key && f.key.charAt(0) !== "_" && f.key !== "title" && /^(TEXT|RICH_TEXT|RICH_CONTENT)$/.test(f.type || "TEXT");
+        return f.key && f.key.charAt(0) !== "_" && f.key !== "title" && !isLink(f) && /^(TEXT|RICH_TEXT|RICH_CONTENT)$/.test(f.type || "TEXT");
       });
-      var refKeys = fields.filter(function (f) { return f.type === "REFERENCE"; }).map(function (f) { return f.key; });
+      var refKeys = fields.filter(isLink).map(function (f) { return f.key; });
       var rows = {};
       ((res[1] && res[1].dataItems) || []).forEach(function (it) {
         var d = it.data || {};
