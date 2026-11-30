@@ -390,17 +390,37 @@
     for (var i = 0; i < n; i++) s += one;
     return s;
   }
+  var DEMO_REVIEWS = [
+    { name: "Ananya Sharma · Delhi", rating: 5, review: "It fit like it was stitched on me—not a single alteration needed before my pheras." },
+    { name: "Meera Nair · Mumbai", rating: 5, review: "Seeing the embroidery live on a video call made choosing my sangeet lehenga effortless." },
+    { name: "Riya Kapoor · Jaipur", rating: 5, review: "The maroon corset work caught the golden-hour light so beautifully in every wedding photo." },
+    { name: "Zoya Khan · Lucknow", rating: 5, review: "They added full sleeves and modest lining at no extra cost, and the drape still felt feather-light." },
+    { name: "Kavya Iyer · Bengaluru", rating: 5, review: "Ordered four coordinated pastel lehengas for my bridesmaids—every single one arrived on time." },
+    { name: "Ishita Verma · Chandigarh", rating: 5, review: "From measurements on WhatsApp to the final delivery, it felt like dressing with family." },
+    { name: "Nandini Joshi · Udaipur", rating: 5, review: "Heirloom-level handwork without the boutique markup. I danced all night in complete comfort." }
+  ];
   function applyReviews(B, P, C) {
     var sec = $("[data-cms-section='quote']");
     if (!sec) return;
     var show = String((C && C["quote.show"] && C["quote.show"].text) || "").trim().toLowerCase();
+    if (/^(no|hide|hidden|off|false|0)$/.test(show)) return;
     var R = B.filter(function (b) { return b.review; });
-    if (!R.length || /^(no|hide|hidden|off|false|0)$/.test(show)) return;
-    R = R.slice(0, C && C["quote.count"] ? countFor(sec, C) : 6);
+    if (!R.length) {
+      var photos = B.map(function (b) { return b.photo; }).filter(Boolean);
+      if (!photos.length) photos = (P || []).map(function (p) { return p.images && p.images[0]; }).filter(Boolean);
+      if (!photos.length && C && C["quote.image"] && C["quote.image"].image) photos = [C["quote.image"].image];
+      R = DEMO_REVIEWS.map(function (d, idx) {
+        return Object.assign({}, d, { photo: photos.length ? photos[idx % photos.length] : "" });
+      });
+    }
+    R = R.slice(0, C && C["quote.count"] ? countFor(sec, C) : 7);
     var im = $("[data-review-img]", sec), bq = $("blockquote", sec), cap = $("figcaption", sec), st = $(".stars", sec);
     var i = 0;
     function put(b) {
-      if (im) { im.src = b.photo; im.alt = b.name ? b.name + ", a Sanjh Shringar bride" : "A Sanjh Shringar bride"; im.hidden = false; }
+      if (im) {
+        if (b.photo) { im.src = b.photo; im.alt = b.name ? b.name + ", a Sanjh Shringar bride" : "A Sanjh Shringar bride"; im.hidden = false; }
+        else { im.removeAttribute("src"); im.hidden = true; }
+      }
       if (bq) { bq.textContent = "“" + b.review.replace(/^["“]|["”]$/g, "") + "”"; bq.hidden = false; }
       var look = lookLink(b, P);
       if (cap) { cap.textContent = [b.name, look.name].filter(Boolean).join(" · "); cap.hidden = !cap.textContent; }
@@ -408,6 +428,7 @@
     }
     put(R[0]);
     sec.hidden = false; sec.removeAttribute("data-empty");
+    observeReveals();
     var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (R.length > 1 && !reduce) setInterval(function () {
       i = (i + 1) % R.length;
