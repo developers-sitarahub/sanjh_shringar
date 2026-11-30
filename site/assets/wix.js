@@ -285,8 +285,9 @@
   }
 
   /* ---------- Product details (Wix CMS collection, one row per product) ----------
-     Primary column "Title" = the product's name (or its slug). Optional reference column to the
-     Stores product. Every other text / rich-text column is one panel on the product page:
+     "Product" = reference to the Stores product (the live collection has no Title column; a
+     Title with the product's name or slug still works as a fallback). Every other text /
+     rich-text column is one panel on the product page:
      column name = panel title, column order = panel order, empty cell = no panel.
      The collection must allow "Anyone" to read. Returns { sectionsFor(product) }. */
   function loadProductDetails(collectionId) {
