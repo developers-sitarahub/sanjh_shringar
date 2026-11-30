@@ -952,6 +952,27 @@
      STATIC FEATURES (no product data needed)
      ========================================================================== */
 
+  // Help & Policies: highlight the side-menu link of the section being read
+  var polNav = $(".policies__nav");
+  if (polNav && "IntersectionObserver" in window) {
+    var polLinks = $$("a", polNav);
+    var setActive = function (id) {
+      polLinks.forEach(function (a) {
+        var on = a.getAttribute("href") === "#" + id;
+        a.classList.toggle("is-active", on);
+        if (on) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current");
+      });
+    };
+    var seen = {};
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) { seen[e.target.id] = e.isIntersecting; });
+      var first = polLinks.map(function (a) { return a.getAttribute("href").slice(1); }).filter(function (id) { return seen[id]; })[0];
+      if (first) setActive(first);
+    }, { rootMargin: "-140px 0px -55% 0px" });
+    $$(".policies__body section[id]").forEach(function (sec) { io.observe(sec); });
+    setActive((location.hash || "#size-guide").slice(1));
+  }
+
   // Wedding-date checker — lead times are placeholders; set to your real timings.
   var PRODUCTION_DAYS = 21, SHIPPING_DAYS = 7, BUFFER_DAYS = 7;
   var dateForm = $("#date-check");
