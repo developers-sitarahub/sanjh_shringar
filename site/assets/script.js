@@ -493,7 +493,7 @@
       add: function (p, sel, qty) { return W.addToCart(p.id, sel.variantId, qty); },
       qty: function (lineId, q) { return W.updateLine(lineId, q); },
       remove: function (lineId) { return W.removeLine(lineId); },
-      checkout: function () { return W.checkout(); }
+      checkout: function (addr) { return W.checkout(addr); }
     } : {
       view: function () {
         var lines = local.map(function (i) {
@@ -549,6 +549,149 @@
     }
     function refreshCart() { return Cart.view().then(renderCart).catch(function () { renderCart(); }); }
 
+    /* ---------- Delivery details step (before the Wix payment page) ----------
+       The address goes onto the Wix checkout, so Wix opens with it filled in.
+       "Save this as my default address" keeps it on this device (to fill the form next time)
+       and adds it to the Wix CMS collection SS_WIX.addressesCollection. */
+    var ADDR_KEY = "ss_default_address", ADDR_SYNCED = "ss_default_address_synced", ADDR_ROW = "ss_default_address_row";
+    var STATES = [["IN-AN","Andaman and Nicobar Islands"],["IN-AP","Andhra Pradesh"],["IN-AR","Arunachal Pradesh"],["IN-AS","Assam"],["IN-BR","Bihar"],
+      ["IN-CH","Chandigarh"],["IN-CT","Chhattisgarh"],["IN-DN","Dadra and Nagar Haveli and Daman and Diu"],["IN-DL","Delhi"],["IN-GA","Goa"],
+      ["IN-GJ","Gujarat"],["IN-HR","Haryana"],["IN-HP","Himachal Pradesh"],["IN-JK","Jammu and Kashmir"],["IN-JH","Jharkhand"],["IN-KA","Karnataka"],
+      ["IN-KL","Kerala"],["IN-LA","Ladakh"],["IN-LD","Lakshadweep"],["IN-MP","Madhya Pradesh"],["IN-MH","Maharashtra"],["IN-MN","Manipur"],
+      ["IN-ML","Meghalaya"],["IN-MZ","Mizoram"],["IN-NL","Nagaland"],["IN-OR","Odisha"],["IN-PY","Puducherry"],["IN-PB","Punjab"],
+      ["IN-RJ","Rajasthan"],["IN-SK","Sikkim"],["IN-TN","Tamil Nadu"],["IN-TG","Telangana"],["IN-TR","Tripura"],["IN-UP","Uttar Pradesh"],
+      ["IN-UT","Uttarakhand"],["IN-WB","West Bengal"]];
+    var ADDR_FIELDS = [
+      { k: "email", label: "Email", type: "email", auto: "email", full: true },
+      { k: "firstName", label: "First name", auto: "given-name" },
+      { k: "lastName", label: "Last name", auto: "family-name" },
+      { k: "phone", label: "Phone", type: "tel", auto: "tel-national", full: true, prefix: "+91", pattern: "[0-9]{10}", hint: "10-digit mobile number" },
+      { k: "line1", label: "Address", auto: "address-line1", full: true, placeholder: "House / flat no., building, street" },
+      { k: "line2", label: "Area, landmark", auto: "address-line2", full: true, optional: true },
+      { k: "city", label: "City", auto: "address-level2" },
+      { k: "pin", label: "PIN code", auto: "postal-code", pattern: "[0-9]{6}", inputmode: "numeric" },
+      { k: "state", label: "State", select: true, full: true }
+    ];
+    function renderAddressStep() {
+      var body = $("[data-cart-body]"), foot = $("[data-cart-foot]");
+      var saved = load(ADDR_KEY, null), v = saved || {};
+      body.innerHTML = '<form class="form ship" id="ship-form" novalidate>' +
+        '<button type="button" class="ship__back" data-ship-back><svg class="icon"><use href="#i-arrow"/></svg> Back to bag</button>' +
+        '<h3 class="h3 ship__title">Delivery details</h3>' +
+        (saved ? savedCard(saved) : "") +
+        '<div class="form__grid">' + ADDR_FIELDS.map(function (f) {
+          var id = "ship-" + f.k, val = esc(v[f.k] || "");
+          var input = f.select
+            ? '<select id="' + id + '" name="' + f.k + '" required autocomplete="address-level1"><option value="">Select your state</option>' +
+                STATES.map(function (s) { return '<option value="' + s[0] + '"' + (v.state === s[0] ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>"
+            : '<input id="' + id + '" name="' + f.k + '" type="' + (f.type || "text") + '" autocomplete="' + f.auto + '" value="' + val + '"' +
+                (f.optional ? "" : " required") + (f.pattern ? ' pattern="' + f.pattern + '"' : "") + (f.inputmode ? ' inputmode="' + f.inputmode + '"' : "") +
+                (f.type === "tel" ? ' inputmode="numeric" maxlength="10"' : "") + (f.placeholder ? ' placeholder="' + f.placeholder + '"' : "") + ">";
+          if (f.prefix) input = '<div class="ship__tel"><span>' + f.prefix + "</span>" + input + "</div>";
+          return '<div class="f' + (f.full ? " f--full" : "") + '"><label for="' + id + '">' + f.label + (f.optional ? " <span>(optional)</span>" : "") + "</label>" +
+            input + '<p class="f__err"></p></div>';
+        }).join("") + "</div>" +
+        '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India</p>' +
+        "</form>";
+      foot.innerHTML =
+        '<label class="check ship__save"><input type="checkbox" form="ship-form" name="save" id="ship-save"' + (saved ? " checked" : "") + "> Save this as my default address</label>" +
+        '<button class="btn btn--primary btn--block" type="submit" form="ship-form"><svg class="icon"><use href="#i-shield"/></svg> Continue to payment</button>';
+      body.scrollTop = 0;
+      var first = $("input:not([value]), input[value='']", body) || $("input", body);
+      if (first) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }, 50);
+    }
+    // The customer's own saved address: Edit puts them in the form (already filled in), Delete removes it
+    // from this device and from Wix. Delete asks once more on the button itself (no pop-up).
+    function savedCard(a) {
+      var st = STATES.filter(function (x) { return x[0] === a.state; })[0];
+      var lines = [[a.firstName, a.lastName].join(" ").trim(), [a.line1, a.line2].filter(Boolean).join(", "),
+        [a.city, (st ? st[1] : "") + (a.pin ? " " + a.pin : "")].filter(Boolean).join(", "), a.phone ? "+91 " + a.phone : ""].filter(Boolean);
+      return '<div class="ship__saved" data-ship-saved><p class="ship__saved-h">Your saved address</p>' +
+        "<address>" + lines.map(esc).join("<br>") + "</address>" +
+        '<div class="ship__saved-actions"><button type="button" class="ship__link" data-ship-edit>Edit</button>' +
+        '<button type="button" class="ship__link ship__link--danger" data-ship-delete>Delete</button></div>' +
+        '<p class="ship__note">It\'s filled in below. Change anything and keep "Save this as my default address" ticked to update it.</p></div>';
+    }
+    function deleteSavedAddress(btn) {
+      if (!btn.hasAttribute("data-armed")) {
+        btn.setAttribute("data-armed", ""); btn.textContent = "Tap again to delete";
+        setTimeout(function () { if (btn.isConnected) { btn.removeAttribute("data-armed"); btn.textContent = "Delete"; } }, 4000);
+        return;
+      }
+      var coll = (window.SS_WIX || {}).addressesCollection, row = load(ADDR_ROW, "");
+      [ADDR_KEY, ADDR_SYNCED, ADDR_ROW].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) { /* unavailable */ } });
+      if (row && W && W.deleteAddress) W.deleteAddress(coll, row).catch(function (e) {
+        console.warn("[Sanjh Shringar] Couldn't delete the saved address in Wix:", e && e.message);
+      });
+      renderAddressStep();
+      showToast("Your saved address has been deleted");
+    }
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest && e.target.closest("[data-ship-edit],[data-ship-delete]");
+      if (!t) return;
+      if (t.hasAttribute("data-ship-delete")) { deleteSavedAddress(t); return; }
+      var first = $("#ship-form input[name=email]");
+      if (first) { first.focus(); first.scrollIntoView({ block: "center", behavior: "smooth" }); }
+    });
+    function addrError(input) {
+      var val = input.value.trim(), n = input.name;
+      if (input.required && !val) return "Please fill this in.";
+      if (n === "email" && val && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) return "Please enter a valid email.";
+      if (n === "phone" && val && !/^[6-9][0-9]{9}$/.test(val)) return "Please enter a 10-digit mobile number.";
+      if (n === "pin" && val && !/^[1-9][0-9]{5}$/.test(val)) return "Please enter a 6-digit PIN code.";
+      return "";
+    }
+    function readAddress(form) {
+      var bad = null, addr = {};
+      $$("input:not([type=checkbox]), select", form).forEach(function (el) {
+        if (el.name === "phone") el.value = el.value.replace(/\D/g, "").replace(/^(91|0)(?=\d{10}$)/, "");
+        if (el.name === "pin") el.value = el.value.replace(/\D/g, "");
+        var msg = addrError(el), err = el.closest(".f").querySelector(".f__err");
+        err.textContent = msg; el.setAttribute("aria-invalid", msg ? "true" : "false");
+        if (msg && !bad) bad = el;
+        addr[el.name] = el.value.trim();
+      });
+      if (bad) { bad.focus(); return null; }
+      var st = STATES.filter(function (s) { return s[0] === addr.state; })[0];
+      addr.stateName = st ? st[1] : "";
+      return addr;
+    }
+    // Wait for the Wix save, but never hold the customer up for long.
+    function withTimeout(p, ms) { return Promise.race([p, new Promise(function (r) { setTimeout(r, ms); })]); }
+    function submitAddress(form) {
+      var addr = readAddress(form);
+      if (!addr) return;
+      var btn = $("[form=ship-form][type=submit]"), keep = $("#ship-save");
+      btn.disabled = true; btn.textContent = "Opening secure checkout…";
+      var saving = Promise.resolve();
+      if (keep && keep.checked) {
+        save(ADDR_KEY, addr);
+        var sig = JSON.stringify(addr), coll = (window.SS_WIX || {}).addressesCollection;
+        if (load(ADDR_SYNCED, "") !== sig && W && W.saveAddress && coll) {
+          // Updates this customer's own row when they already have one, so edits don't pile up new rows
+          saving = withTimeout(W.saveAddress(coll, addr, load(ADDR_ROW, "")).then(function (id) {
+            if (id) save(ADDR_ROW, id);
+            save(ADDR_SYNCED, sig);
+          }, function (e) {
+            console.warn("[Sanjh Shringar] Couldn't save the address to Wix:", e && e.message);
+          }), 4000);
+        }
+      }
+      saving.then(function () { return Cart.checkout(addr); }).catch(function (err) {
+        showToast((err && err.message) || "Checkout is unavailable. Please order on WhatsApp.");
+        btn.disabled = false; btn.innerHTML = '<svg class="icon"><use href="#i-shield"/></svg> Continue to payment';
+      });
+    }
+    document.addEventListener("submit", function (e) {
+      if (e.target.id !== "ship-form") return;
+      e.preventDefault(); submitAddress(e.target);
+    });
+    document.addEventListener("input", function (e) {
+      var el = e.target;
+      if (!el.closest || !el.closest("#ship-form") || el.getAttribute("aria-invalid") !== "true") return;
+      if (!addrError(el)) { el.setAttribute("aria-invalid", "false"); el.closest(".f").querySelector(".f__err").textContent = ""; }
+    });
+
     function addToBag(p, sel, qty) {
       if (busy) return Promise.resolve();
       setBusy(true);
@@ -584,19 +727,13 @@
     }
 
     document.addEventListener("click", function (e) {
-      var t = e.target.closest("[data-cq],[data-cr],[data-checkout],[data-wish],[data-quick]");
+      var t = e.target.closest("[data-cq],[data-cr],[data-checkout],[data-wish],[data-quick],[data-ship-back]");
       if (!t) return;
+      if (t.hasAttribute("data-ship-back")) { renderCart(); return; }
       if (t.hasAttribute("data-wish")) { e.preventDefault(); toggleWish(t.getAttribute("data-wish")); return; }
       if (t.hasAttribute("data-quick")) { e.preventDefault(); quickAdd(t.getAttribute("data-quick")); return; }
       if (busy) return;
-      if (t.hasAttribute("data-checkout")) {
-        t.disabled = true; t.innerHTML = "Opening secure checkout…";
-        Cart.checkout().catch(function (err) {
-          showToast(err.message || "Checkout is unavailable. Please order on WhatsApp.");
-          renderCart();
-        });
-        return;
-      }
+      if (t.hasAttribute("data-checkout")) { renderAddressStep(); return; }
       setBusy(true);
       var op = t.hasAttribute("data-cr") ? Cart.remove(t.getAttribute("data-cr")) : Cart.qty(t.getAttribute("data-cq"), +t.getAttribute("data-q"));
       op.then(renderCart).catch(function () { showToast("Couldn't update your bag. Please try again."); })

@@ -1935,3 +1935,31 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
 .acc__policy a { color: var(--maroon); font-weight: 600; text-decoration: underline; text-underline-offset: 4px; }
 .acc__policy a:hover { color: #9A1244; }
 .acc[hidden] + .acc__policy { margin-top: 0; }
+
+/* ==========================================================================
+   BAG → DELIVERY DETAILS (address step before the Wix payment page)
+   ========================================================================== */
+.ship { margin-top: 4px; padding-bottom: 12px; gap: 14px; }
+.ship .form__grid { grid-template-columns: 1fr 1fr; gap: 14px 12px; }
+.ship .f input, .ship .f select { min-height: 46px; padding: 10px 12px; }
+.ship .f select { appearance: none; padding-right: 36px; background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%232A1A17' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; }
+.ship__back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 8px 0; min-height: 40px; background: none; border: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--maroon); cursor: pointer; }
+.ship__back .icon { transform: rotate(180deg); }
+.ship__back:hover { text-decoration: underline; text-underline-offset: 4px; }
+.ship__title { margin: 0; }
+.ship__note { margin: -6px 0 0; font-size: var(--fs-xs); color: var(--muted); }
+.ship__saved { display: grid; gap: 8px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--cream, #FCEEF3); }
+.ship__saved-h { margin: 0; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ship__saved address { font-style: normal; font-size: var(--fs-sm); line-height: 1.55; color: var(--ink); }
+.ship__saved .ship__note { margin: 0; }
+.ship__saved-actions { display: flex; gap: 18px; }
+.ship__link { min-height: 40px; padding: 0; background: none; border: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--maroon); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
+.ship__link--danger { color: var(--danger); }
+.ship__tel { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--white); }
+.ship__tel:focus-within { outline: 2px solid var(--color-ring); outline-offset: 1px; border-color: transparent; }
+.ship__tel span { display: grid; place-items: center; padding: 0 12px; border-right: 1px solid var(--border); font-size: var(--fs-base); color: var(--muted); background: var(--cream, #FBF6F0); }
+.ship .ship__tel input { border: 0; outline: 0; min-width: 0; }
+.ship__tel:has([aria-invalid="true"]) { border-color: var(--danger); }
+.ship__country { display: flex; align-items: center; gap: 8px; margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.cart__foot .ship__save { font-weight: 600; }
+@media (max-width: 380px) { .ship .form__grid { grid-template-columns: 1fr; } }

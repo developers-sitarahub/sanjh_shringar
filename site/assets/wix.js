@@ -571,9 +571,61 @@
     });
   }
 
-  function checkout() {
+  /* ---------- Delivery address ----------
+     addr = { email, firstName, lastName, phone (10 digits), line1, line2, city, state ("IN-MH"), pin }.
+     Wix uses the same id for the cart and its checkout, so the address typed on our bag
+     goes straight onto the Wix checkout and its form opens filled in. */
+  function shipDestination(addr) {
+    return {
+      address: { country: "IN", subdivision: addr.state, city: addr.city, postalCode: addr.pin,
+        addressLine: addr.line1, addressLine2: addr.line2 || undefined },
+      contactDetails: { firstName: addr.firstName, lastName: addr.lastName, phone: "+91" + addr.phone }
+    };
+  }
+  function setCheckoutAddress(checkoutId, addr) {
+    var dest = shipDestination(addr);
+    return req("/ecom/v1/checkouts/" + encodeURIComponent(checkoutId), { method: "PATCH", body: { checkout: {
+      buyerInfo: { email: addr.email }, shippingInfo: { shippingDestination: dest }, billingInfo: dest
+    } } });
+  }
+  /* A customer's default address as a row in a Wix CMS collection. "Anyone" may add, update and
+     delete, but only Admin may read: nobody can list rows, so a row can only be changed by the
+     browser that holds its (random) id, i.e. the customer who saved it.
+     saveAddress(coll, addr, rowId) updates that row (or adds one) and resolves with the row id. */
+  function addressData(addr) {
+    return {
+      title: (addr.firstName + " " + addr.lastName).trim(), email: addr.email, phone: "+91 " + addr.phone,
+      addressLine: addr.line1, addressLine2: addr.line2 || "", city: addr.city,
+      state: addr.stateName || addr.state, pinCode: addr.pin, country: "India", savedOn: new Date().toISOString()
+    };
+  }
+  function saveAddress(collectionId, addr, rowId) {
+    if (!collectionId) return Promise.reject(new Error("No addresses collection configured."));
+    var data = addressData(addr);
+    var add = function () {
+      return req("/wix-data/v2/items", { body: { dataCollectionId: collectionId, dataItem: { data: data } } })
+        .then(function (r) { return (r && r.dataItem && (r.dataItem.id || r.dataItem._id)) || ""; });
+    };
+    if (!rowId) return add();
+    data._id = rowId;
+    return req("/wix-data/v2/items/" + encodeURIComponent(rowId), { method: "PUT",
+      body: { dataCollectionId: collectionId, dataItem: { id: rowId, data: data } } })
+      .then(function () { return rowId; }, function (e) { if (e.status === 404) return add(); throw e; });
+  }
+  function deleteAddress(collectionId, rowId) {
+    if (!collectionId || !rowId) return Promise.resolve();
+    return req("/wix-data/v2/items/" + encodeURIComponent(rowId), { method: "DELETE", query: { dataCollectionId: collectionId } })
+      .catch(function (e) { if (e.status !== 404) throw e; });
+  }
+
+  function checkout(addr) {
     return getCart().then(function (cart) {
       if (!cart.id || !cart.lines.length) throw new Error("Your bag is empty.");
+      // If Wix refuses the address the customer just types it on the Wix checkout instead.
+      return addr ? setCheckoutAddress(cart.id, addr).then(function () { return cart; }, function (e) {
+        console.warn("[Sanjh Shringar] Couldn't pre-fill the checkout address:", e && e.message); return cart;
+      }) : cart;
+    }).then(function (cart) {
       var origin = location.origin;
       // Paid -> thankYouPageUrl. Leaving payment, or "back to bag" inside Wix checkout -> the cancelled view.
       var body = { ecomCheckout: { checkoutId: cart.id }, callbacks: {
@@ -598,6 +650,6 @@
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
-    getOrder: getOrder, clearCart: clearCart, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
+    getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

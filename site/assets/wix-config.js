@@ -28,6 +28,11 @@ window.SS_WIX = {
      See wix-kit/RECORD-CANCELLED-PAYMENTS.md. */
   cancellationsCollection: "CheckoutCancellations",
 
+  /* ID of the Wix CMS collection that keeps the delivery addresses customers save as their
+     default in the bag ("Save this as my default address"). "Anyone" must be allowed to add items;
+     only Admin may view them. See wix-kit/SAVED-ADDRESSES.md. */
+  addressesCollection: "SavedAddresses",
+
   /* Map the site's collections to your Wix Stores category names
      (matching ignores case, spaces and symbols). */
   categories: {
