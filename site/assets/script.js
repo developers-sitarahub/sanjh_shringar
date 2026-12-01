@@ -767,6 +767,38 @@
           goLogin(b.getAttribute("data-acct-login"), "").catch(function () { b.disabled = false; b.innerHTML = label; });
         });
       });
+      var verifyToken = "";
+      function showAuthView(name) {
+        gateError("");
+        $$("[data-acct-view]", out).forEach(function (v) { v.hidden = v.getAttribute("data-acct-view") !== name; });
+      }
+      $$("[data-acct-switch]", out).forEach(function (b) {
+        b.addEventListener("click", function () { showAuthView(b.getAttribute("data-acct-switch")); });
+      });
+      function finishDirectAuth(res) {
+        if (res && res.verify) { verifyToken = res.stateToken; showAuthView("verify"); return; }
+        return W.getMe().then(function (me) {
+          acctMe = me; markAccount(me);
+          if (!me) { gateError("Signed in, but couldn't load your profile. Please refresh."); return; }
+          view("in");
+          route();
+        });
+      }
+      function bindAuthForm(sel, handler) {
+        var f = $(sel, out);
+        if (!f) return;
+        f.addEventListener("submit", function (e) {
+          e.preventDefault(); gateError("");
+          var btn = $("button[type=submit]", f), orig = btn.textContent;
+          btn.disabled = true; btn.textContent = "Please wait…";
+          handler(new FormData(f)).then(finishDirectAuth).catch(function (err) {
+            gateError((err && err.message) || "Something went wrong. Please try again.");
+          }).then(function () { btn.disabled = false; btn.textContent = orig; });
+        });
+      }
+      bindAuthForm("[data-acct-email-login]", function (d) { return W.loginWithEmail(d.get("email"), d.get("password")); });
+      bindAuthForm("[data-acct-signup]", function (d) { return W.registerWithEmail({ firstName: d.get("firstName"), lastName: d.get("lastName"), email: d.get("email"), password: d.get("password") }); });
+      bindAuthForm("[data-acct-verify]", function (d) { return W.verifyEmailCode(verifyToken, d.get("code")); });
       if (!LIVE || !W.finishLogin) { $("[data-acct-loading-text]").textContent = "Accounts are unavailable right now. Please try again later."; return; }
 
       W.finishLogin(params).then(function (res) {

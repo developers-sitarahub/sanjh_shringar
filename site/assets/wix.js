@@ -694,18 +694,95 @@
     if (err) return Promise.reject(new Error(params.get("error_description") || "Login was cancelled."));
     if (!p || p.state !== state) return Promise.reject(new Error("This login link has expired. Please log in again."));
     return mint({ grantType: "authorization_code", code: code, codeVerifier: p.verifier, redirectUri: p.redirectUri }).then(function (t) {
-      t.member = true; saveTok(t); pending = null;
-      // Bring the visitor's bag along into the member's bag (lines already there are left as they are)
-      var carry = p.carry || [];
-      var move = !carry.length ? Promise.resolve() : getCart().catch(function () { return { lines: [] }; }).then(function (cart) {
-        var have = {};
-        cart.lines.forEach(function (l) { if (l.ref) have[JSON.stringify(l.ref)] = 1; });
-        var items = carry.filter(function (c) { return !have[JSON.stringify(c.ref)]; })
-          .map(function (c) { return { quantity: c.qty, catalogReference: c.ref }; });
-        return items.length ? req(CART + "/add-line-items", { body: { catalogItems: items } }) : null;
-      }).catch(function (e) { console.warn("[Sanjh Shringar] Couldn't move the bag into your account:", e && e.message); });
-      return move.then(function () { signedOut(); return { back: p.back || "" }; });
+      return completeMemberToken(t, p.carry || []).then(function () { return { back: p.back || "" }; });
     });
+  }
+  function completeMemberToken(t, carry) {
+    t.member = true; saveTok(t); pending = null;
+    var move = !(carry && carry.length) ? Promise.resolve() : getCart().catch(function () { return { lines: [] }; }).then(function (cart) {
+      var have = {};
+      cart.lines.forEach(function (l) { if (l.ref) have[JSON.stringify(l.ref)] = 1; });
+      var items = carry.filter(function (c) { return !have[JSON.stringify(c.ref)]; })
+        .map(function (c) { return { quantity: c.qty, catalogReference: c.ref }; });
+      return items.length ? req(CART + "/add-line-items", { body: { catalogItems: items } }) : null;
+    }).catch(function (e) { console.warn("[Sanjh Shringar] Couldn't move the bag into your account:", e && e.message); });
+    return move.then(function () { signedOut(); });
+  }
+  // Exchange a Wix IAM sessionToken for a member OAuth token in-page via hidden iframe (web_message),
+  // falling back to a redirect if the browser blocks third-party iframe messaging.
+  function exchangeSessionToken(sessionToken) {
+    var verifier = randomStr(48), state = randomStr(16), redirectUri = loginRedirectUri();
+    var carryRef = [];
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function (hash) {
+      var challenge = b64url(hash);
+      return getCart().catch(function () { return { lines: [] }; }).then(function (cart) {
+        carryRef = cart.lines.filter(function (l) { return l.ref && l.ok; }).map(function (l) { return { ref: l.ref, qty: l.qty }; });
+        return req("/redirect-session/v1/redirect-session", { body: {
+          auth: { authRequest: { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: challenge, codeChallengeMethod: "S256",
+            responseMode: "web_message", responseType: "code", scope: "offline_access", state: state, sessionToken: sessionToken } }
+        } });
+      }).then(function (r) {
+        var url = r && r.redirectSession && r.redirectSession.fullUrl;
+        if (!url) throw new Error("Couldn't complete login.");
+        return new Promise(function (resolve, reject) {
+          var frame = document.createElement("iframe");
+          frame.style.display = "none";
+          var timer = setTimeout(function () { cleanup(); reject(new Error("timeout")); }, 7000);
+          function cleanup() { clearTimeout(timer); window.removeEventListener("message", onMsg); if (frame.parentNode) frame.parentNode.removeChild(frame); }
+          function onMsg(ev) {
+            var d = ev && ev.data;
+            if (!d || (d.state && d.state !== state)) return;
+            var code = d.code || (d.response && d.response.code);
+            if (!code && !d.error) return;
+            cleanup();
+            if (d.error) reject(new Error(d.error_description || "Login failed."));
+            else resolve(code);
+          }
+          window.addEventListener("message", onMsg);
+          frame.src = url;
+          document.body.appendChild(frame);
+        }).then(function (code) {
+          return mint({ grantType: "authorization_code", code: code, codeVerifier: verifier, redirectUri: redirectUri });
+        }).then(function (t) {
+          return completeMemberToken(t, carryRef);
+        }).catch(function () {
+          // Silent iframe blocked: fall back to standard redirect with the same sessionToken
+          try { localStorage.setItem(AUTH_KEY, JSON.stringify({ verifier: verifier, state: state, redirectUri: redirectUri, back: "", carry: carryRef, at: Date.now() })); } catch (e) {}
+          return req("/redirect-session/v1/redirect-session", { body: {
+            auth: { authRequest: { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: challenge, codeChallengeMethod: "S256",
+              responseMode: "query", responseType: "code", scope: "offline_access", state: state, sessionToken: sessionToken } },
+            callbacks: { postFlowUrl: location.href }
+          } }).then(function (r2) {
+            var u2 = r2 && r2.redirectSession && r2.redirectSession.fullUrl;
+            if (!u2) throw new Error("Login is not available right now.");
+            location.href = u2;
+            return new Promise(function () {});
+          });
+        });
+      });
+    });
+  }
+  function handleIamState(r) {
+    if (r && r.state === "SUCCESS" && r.sessionToken) return exchangeSessionToken(r.sessionToken).then(function () { return { ok: true }; });
+    if (r && r.state === "REQUIRE_EMAIL_VERIFICATION") return { verify: true, stateToken: r.stateToken };
+    if (r && r.state === "OWNER_APPROVAL_REQUIRED") throw new Error("Your account is waiting for store approval.");
+    throw new Error((r && r.message) || "Please check your details and try again.");
+  }
+  function loginWithEmail(email, password) {
+    return req("/iam/authentication/v2/login", { body: { loginId: { email: String(email || "").trim() }, password: String(password || "") } })
+      .then(handleIamState);
+  }
+  function registerWithEmail(opts) {
+    opts = opts || {};
+    var profile = {};
+    if (opts.firstName) profile.firstName = String(opts.firstName).trim();
+    if (opts.lastName) profile.lastName = String(opts.lastName).trim();
+    return req("/iam/authentication/v2/register", { body: { loginId: { email: String(opts.email || "").trim() }, password: String(opts.password || ""), profile: profile } })
+      .then(handleIamState);
+  }
+  function verifyEmailCode(stateToken, code) {
+    return req("/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: String(code || "").trim() } })
+      .then(handleIamState);
   }
   // Sign out of the site and of the Wix login session, then return to `back`.
   function logout(back) {
@@ -768,7 +845,7 @@
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
-    isMember: isMember, login: login, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
+    isMember: isMember, login: login, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();
