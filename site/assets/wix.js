@@ -652,7 +652,8 @@
   }
 
   /* ---------- Customer accounts (Wix Members) ----------
-     Login and sign-up happen on Wix's own secure login page (OAuth with PKCE). Wix sends the
+     Login and sign-up happen in our own card (see exchangeSessionToken); W.login() is the fallback
+     that opens Wix's own login page (OAuth with PKCE). Either way Wix sends the
      customer back to /account?code=…, where the code becomes a member token. The token replaces
      the visitor token, so the bag, checkout and orders all belong to the member from then on.
      The return address must be allowed in Wix: Headless Settings → OAuth app → allowed redirect URIs. */
@@ -708,62 +709,36 @@
     }).catch(function (e) { console.warn("[Sanjh Shringar] Couldn't move the bag into your account:", e && e.message); });
     return move.then(function () { signedOut(); });
   }
-  // Exchange a Wix IAM sessionToken for a member OAuth token in-page via hidden iframe (web_message),
-  // falling back to a redirect if the browser blocks third-party iframe messaging.
-  function exchangeSessionToken(sessionToken) {
+  /* Our own login / sign-up card checks the email and password with Wix and gets a sessionToken.
+     That token is swapped for a member token by a one-step hand-off: the browser goes to Wix's
+     authorize address with the token and Wix sends it straight back to /account?code=… (no Wix
+     login screen is shown), where finishLogin() completes it. Wix's hidden-iframe variant
+     (responseMode "web_message") is refused for this site ("Allowed_domains_fetch_failed"), so it isn't used. */
+  function exchangeSessionToken(sessionToken, back) {
     var verifier = randomStr(48), state = randomStr(16), redirectUri = loginRedirectUri();
-    var carryRef = [];
     return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function (hash) {
-      var challenge = b64url(hash);
       return getCart().catch(function () { return { lines: [] }; }).then(function (cart) {
-        carryRef = cart.lines.filter(function (l) { return l.ref && l.ok; }).map(function (l) { return { ref: l.ref, qty: l.qty }; });
+        var carry = cart.lines.filter(function (l) { return l.ref && l.ok; }).map(function (l) { return { ref: l.ref, qty: l.qty }; });
+        try { localStorage.setItem(AUTH_KEY, JSON.stringify({ verifier: verifier, state: state, redirectUri: redirectUri, back: back || "", carry: carry, at: Date.now() })); } catch (e) { /* private mode */ }
         return req("/redirect-session/v1/redirect-session", { body: {
-          auth: { authRequest: { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: challenge, codeChallengeMethod: "S256",
-            responseMode: "web_message", responseType: "code", scope: "offline_access", state: state, sessionToken: sessionToken } }
+          auth: { authRequest: { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: b64url(hash), codeChallengeMethod: "S256",
+            responseMode: "query", responseType: "code", scope: "offline_access", state: state, sessionToken: sessionToken } }
         } });
-      }).then(function (r) {
-        var url = r && r.redirectSession && r.redirectSession.fullUrl;
-        if (!url) throw new Error("Couldn't complete login.");
-        return new Promise(function (resolve, reject) {
-          var frame = document.createElement("iframe");
-          frame.style.display = "none";
-          var timer = setTimeout(function () { cleanup(); reject(new Error("timeout")); }, 7000);
-          function cleanup() { clearTimeout(timer); window.removeEventListener("message", onMsg); if (frame.parentNode) frame.parentNode.removeChild(frame); }
-          function onMsg(ev) {
-            var d = ev && ev.data;
-            if (!d || (d.state && d.state !== state)) return;
-            var code = d.code || (d.response && d.response.code);
-            if (!code && !d.error) return;
-            cleanup();
-            if (d.error) reject(new Error(d.error_description || "Login failed."));
-            else resolve(code);
-          }
-          window.addEventListener("message", onMsg);
-          frame.src = url;
-          document.body.appendChild(frame);
-        }).then(function (code) {
-          return mint({ grantType: "authorization_code", code: code, codeVerifier: verifier, redirectUri: redirectUri });
-        }).then(function (t) {
-          return completeMemberToken(t, carryRef);
-        }).catch(function () {
-          // Silent iframe blocked: fall back to standard redirect with the same sessionToken
-          try { localStorage.setItem(AUTH_KEY, JSON.stringify({ verifier: verifier, state: state, redirectUri: redirectUri, back: "", carry: carryRef, at: Date.now() })); } catch (e) {}
-          return req("/redirect-session/v1/redirect-session", { body: {
-            auth: { authRequest: { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: challenge, codeChallengeMethod: "S256",
-              responseMode: "query", responseType: "code", scope: "offline_access", state: state, sessionToken: sessionToken } },
-            callbacks: { postFlowUrl: location.href }
-          } }).then(function (r2) {
-            var u2 = r2 && r2.redirectSession && r2.redirectSession.fullUrl;
-            if (!u2) throw new Error("Login is not available right now.");
-            location.href = u2;
-            return new Promise(function () {});
-          });
-        });
       });
+    }).then(function (r) {
+      var url = r && r.redirectSession && r.redirectSession.fullUrl;
+      if (!url) throw new Error("Login didn't complete. Please try again in a moment.");
+      location.href = url;
+      return new Promise(function () {}); // the page is leaving
     });
   }
+  // /account?back=/order : where to return after logging in (pages on this site only)
+  function safeBack() {
+    var b = new URLSearchParams(location.search).get("back") || "";
+    return /^\/(?!\/)/.test(b) && b.indexOf("/account") !== 0 ? b : "";
+  }
   function handleIamState(r) {
-    if (r && r.state === "SUCCESS" && r.sessionToken) return exchangeSessionToken(r.sessionToken).then(function () { return { ok: true }; });
+    if (r && r.state === "SUCCESS" && r.sessionToken) return exchangeSessionToken(r.sessionToken, safeBack());
     if (r && r.state === "REQUIRE_EMAIL_VERIFICATION") return { verify: true, stateToken: r.stateToken };
     if (r && r.state === "OWNER_APPROVAL_REQUIRED") throw new Error("Your account is waiting for store approval.");
     throw new Error((r && r.message) || "Please check your details and try again.");

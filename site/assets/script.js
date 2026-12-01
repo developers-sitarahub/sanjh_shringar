@@ -599,7 +599,7 @@
       body.innerHTML = '<form class="form ship" id="ship-form" novalidate>' +
         '<button type="button" class="ship__back" data-ship-back><svg class="icon"><use href="#i-arrow"/></svg> Back to bag</button>' +
         '<h3 class="h3 ship__title">Delivery details</h3>' +
-        (saved ? (acctMe ? accountCard(saved) : savedCard(saved)) : (acctMe ? "" : '<p class="ship__note"><a href="/account" data-acct-go>Log in</a> to use the addresses saved in your account.</p>')) +
+        (saved ? (acctMe ? accountCard(saved) : savedCard(saved)) : (acctMe ? "" : '<p class="ship__note"><a href="/account?back=' + encodeURIComponent(location.pathname + location.search) + '">Log in</a> to use the addresses saved in your account.</p>')) +
         '<div class="form__grid">' + ADDR_FIELDS.map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
         '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India</p>' +
         "</form>";
@@ -748,12 +748,7 @@
         throw e;
       });
     }
-    // "Log in" links outside the account page come back to the page they were on
-    document.addEventListener("click", function (e) {
-      var a = e.target.closest && e.target.closest("[data-acct-go]");
-      if (!a || acctMe) return;
-      e.preventDefault(); goLogin("login").catch(function () {});
-    });
+    // "Log in" links elsewhere open our own login card at /account?back=<page>, which returns there afterwards
 
     var acctRoot = $("[data-acct]");
     if (acctRoot) (function () {
