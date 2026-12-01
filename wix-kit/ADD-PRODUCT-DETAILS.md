@@ -6,7 +6,7 @@ The website writes none of this text itself. It is already set up with a row for
 
 | Product | Details & craftsmanship | Customisation options | Shipping & delivery | Care instructions | Exchanges & alterations |
 |---|---|---|---|---|---|
-| *(picked from your store)* | *(write here)* | Free custom sizing. | Made-to-order: dispatched in about 3 weeks. | Dry clean only. | *(write here)* |
+| *(picked from your store)* | *(write here)* | Free custom sizing. | Delivered within a week. | Dry clean only. | *(write here)* |
 
 - **One row per product.** The **Product** column is a dropdown of your Wix Stores products.
   It links the row to the product, so renaming the product in Wix Stores doesn't break anything.

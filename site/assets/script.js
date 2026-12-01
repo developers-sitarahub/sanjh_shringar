@@ -1005,8 +1005,8 @@
     setActive((location.hash || "#size-guide").slice(1));
   }
 
-  // Wedding-date checker — lead times are placeholders; set to your real timings.
-  var PRODUCTION_DAYS = 21, SHIPPING_DAYS = 7, BUFFER_DAYS = 7;
+  // Wedding-date checker: every order is delivered within a week (7 days from ordering).
+  var DELIVERY_DAYS = 7, BUFFER_DAYS = 3;
   var dateForm = $("#date-check");
   if (dateForm) {
     var dateInput = $("input[type=date]", dateForm);
@@ -1017,7 +1017,7 @@
       var out = $(".date-check__out", dateForm);
       if (!dateInput.value) { out.className = "date-check__out is-warn"; out.textContent = "Please pick your function date first."; return; }
       var wedding = new Date(dateInput.value + "T00:00:00");
-      var ready = new Date(today); ready.setDate(ready.getDate() + PRODUCTION_DAYS + SHIPPING_DAYS);
+      var ready = new Date(today); ready.setDate(ready.getDate() + DELIVERY_DAYS);
       var days = Math.round((wedding - ready) / 86400000);
       var fmt = ready.toLocaleDateString("en-IN", { day: "numeric", month: "long" });
       if (days >= BUFFER_DAYS) { out.className = "date-check__out is-ok"; out.textContent = "Lovely, you're on time. It can reach you by " + fmt + "."; }
