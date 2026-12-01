@@ -2019,6 +2019,18 @@ body.account-page:has(.acct-app[hidden]) .acct { min-height: 100svh; display: gr
 .acct-field input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--ivory); font: inherit; font-size: var(--fs-sm); color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 400; }
 .acct-field input:focus { outline: 2px solid var(--maroon); outline-offset: 1px; background: var(--white); }
 .acct-form .btn { border-radius: 4px; margin-top: 4px; }
+/* Login / sign-up card forms: Wix-style underline fields (the dashboard's boxed .acct-form must not apply here) */
+.acct-gate .acct-form { padding: 0; border: 0; border-radius: 0; background: none; gap: 18px; }
+.acct-gate .acct-field { gap: 2px; font-size: var(--fs-sm); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--ink); }
+.acct-gate .acct-field input { min-height: 40px; padding: 6px 2px; border: 0; border-bottom: 1px solid var(--muted); border-radius: 0; background: transparent; }
+.acct-gate .acct-field input:hover { border-bottom-color: var(--ink); }
+.acct-gate .acct-field input:focus { outline: 0; background: transparent; border-bottom: 2px solid var(--maroon); padding-bottom: 5px; }
+.acct-gate .acct-form .btn { margin-top: 10px; min-height: 46px; }
+.acct-social { display: flex; justify-content: center; gap: 14px; }
+.acct-social__btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--white); cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
+.acct-social__btn:hover { border-color: var(--muted); background: var(--ivory); }
+.acct-social__btn:disabled { opacity: .65; cursor: progress; }
+.acct-social__ico { width: 22px; height: 22px; }
 .acct-gate__back { border: 0; background: none; padding: 4px 0 0; font: inherit; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; text-align: center; }
 .acct-gate__back:hover { color: var(--maroon); text-decoration: underline; }
 .acct-gate__fine { margin: 6px 0 0; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: var(--fs-xs); color: var(--muted); line-height: 1.5; }

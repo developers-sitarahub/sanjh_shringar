@@ -761,7 +761,7 @@
         b.addEventListener("click", function () {
           var label = b.innerHTML, mode = b.getAttribute("data-acct-login"), back = new URLSearchParams(location.search).get("back") || "";
           var restore = function () { b.disabled = false; b.innerHTML = label; };
-          b.disabled = true; b.textContent = "Opening secure login…";
+          b.disabled = true; if (!b.classList.contains("acct-social__btn")) b.textContent = "Opening secure login…";
           gateError("");
           if (mode === "google" && W && W.loginWithGoogle) {
             W.loginWithGoogle(back).then(function (res) {
