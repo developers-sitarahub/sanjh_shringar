@@ -31,7 +31,7 @@ The collection is already set up and visitors can see it. You only add, edit or 
 1. **CMS → Brides → + Add Item**.
 2. Fill in **Title** and upload the **Photo**.
 3. Optionally pick **Outfit she wore**, add **Her review** and **Stars**, tick **Show on Homepage**, set **Sort Order**.
-4. Save. The site updates on the next page refresh. No re-upload or deploy needed.
+4. Save. No re-upload or deploy needed. Visitors see it within 5 minutes; to check it yourself straight away, open the page with `?fresh` at the end of the address (e.g. `www.sanjhshringar.com/?fresh`).
 
 To remove someone, delete her entry (or clear her Photo to hide her).
 

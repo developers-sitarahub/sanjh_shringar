@@ -1,6 +1,6 @@
 # Changing the homepage from Wix
 
-Everything on the homepage comes from your Wix dashboard. Changes show on the next page refresh; you never need to re-upload or deploy the site.
+Everything on the homepage comes from your Wix dashboard. You never need to re-upload or deploy the site. Visitors see it within 5 minutes; to check it yourself straight away, open the page with `?fresh` at the end of the address (e.g. `www.sanjhshringar.com/?fresh`).
 
 There are four places:
 

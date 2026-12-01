@@ -114,6 +114,9 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(list.length === 1 && p.h === "maroon-floral-lehenga", "catalog loads products with slug");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
   assert(p.images.length === 2 && p.images[0].includes("static.wixstatic.com/media/abc~mv2.jpg/v1/fill"), "media URLs built");
+  assert(p.images[0].endsWith("/abc~mv2.webp"), "product photos requested as WebP");
+  const searches = calls.filter(c => c.endsWith("/stores/v3/products/search")).length;
+  assert((await W.loadCatalog()).length === 1 && calls.filter(c => c.endsWith("/stores/v3/products/search")).length === searches, "second catalogue load reuses the saved copy");
   assert(p.cols.includes("bridal") && p.occasion === "Bridal", "Wix category mapped to site collection");
   assert(p.sizes.join() === "S,M" && p.soldOut.join() === "S", "sizes and sold-out sizes mapped");
   assert(p.variants.length === 2 && p.variants[1].choiceIds.o1 === "m", "variants carry option→choice ids");

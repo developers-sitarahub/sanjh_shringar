@@ -25,7 +25,7 @@ the reel's cover picture straight from Instagram, and tapping the cover opens th
 
 1. **CMS → Reels → Add item.**
 2. Paste the link in **Reel Link**, type a **Sort Order** number, and keep **Show** ticked.
-3. Save. The reel appears on the homepage on the next page refresh.
+3. Save. The reel appears on the homepage. Visitors see it within 5 minutes; to check it yourself straight away, open the page with `?fresh` at the end of the address (e.g. `www.sanjhshringar.com/?fresh`).
 
 For a customer's reel, the reel must be public. Only feature it once the customer has agreed.
 

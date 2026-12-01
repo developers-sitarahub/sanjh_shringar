@@ -46,6 +46,26 @@
     return pending;
   }
 
+  /* ---------- Recent-data cache ----------
+     Catalog, categories and CMS content are kept in this browser for 5 minutes, so moving between
+     pages doesn't wait on Wix again. Add ?fresh to any page address to skip it (to check an edit). */
+  var CACHE_MS = 5 * 60 * 1000;
+  var NO_CACHE = /[?&]fresh\b/.test(location.search || "");
+  function cached(key, load) {
+    var k = "ss-cache:" + CLIENT_ID + ":" + key, hit = null;
+    if (!NO_CACHE) {
+      try { hit = JSON.parse(localStorage.getItem(k)); } catch (e) { hit = null; }
+      if (hit && hit.t > Date.now() - CACHE_MS && hit.v != null) return Promise.resolve(hit.v);
+    }
+    return load().then(function (v) {
+      // An empty catalogue usually means Wix didn't answer properly: don't keep it
+      if (!(key === "catalog" && !(v && v.length))) {
+        try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { /* storage full or blocked */ }
+      }
+      return v;
+    });
+  }
+
   /* ---------- Request helper ---------- */
   function req(path, opts) {
     opts = opts || {};
@@ -90,7 +110,9 @@
   function img(v, w, h) {
     var raw = rawMedia(v); if (!raw) return "";
     var f = fileId(raw);
-    return f ? STATIC + "/" + f + "/v1/fill/w_" + (w || 800) + ",h_" + (h || 1000) + ",al_t,q_85/" + f : raw;
+    // Ask Wix for WebP (the output name's extension sets the format): a 2.7 MB PNG becomes ~0.16 MB
+    var out = /\.(gif|svg)$/i.test(f) ? f : f.replace(/\.[a-z0-9]+$/i, "") + ".webp";
+    return f ? STATIC + "/" + f + "/v1/fill/w_" + (w || 800) + ",h_" + (h || 1000) + ",al_t,q_85/" + out : raw;
   }
 
   /* ---------- Catalog (V3) ---------- */
@@ -144,10 +166,10 @@
   var catsP = null;
   function fetchCategories() {
     if (catsP) return catsP;
-    return (catsP = req("/categories/v1/categories/query", {
+    return (catsP = cached("categories", function () { return req("/categories/v1/categories/query", {
       // Hidden categories (Wix hides store categories by default) must still resolve to names.
       body: { treeReference: { appNamespace: "@wix/stores" }, query: { cursorPaging: { limit: 100 } }, returnNonVisibleCategories: true }
-    }).then(function (r) { return r.categories || []; }).catch(function () { catsP = null; return []; }));
+    }).then(function (r) { return r.categories || []; }); }).catch(function () { catsP = null; return []; }));
   }
 
   // Image set on the Wix Stores category behind a site collection (e.g. "bridal" -> "Bridal")
@@ -233,10 +255,14 @@
     };
   }
 
-  function loadCatalog() {
-    return fetchCategories().then(function (cats) {
+  function loadCatalog() { return cached("catalog", loadCatalogLive); }
+  function loadCatalogLive() {
+    // Categories and products are requested together; names are joined once both arrive
+    var fullP = searchAll(FULL_FIELDS).then(function (list) { return { ok: list }; }, function () { return { ok: null }; });
+    return Promise.all([fetchCategories(), fullP]).then(function (res) {
+      var cats = res[0];
       var byId = {}; cats.forEach(function (c) { byId[c._id || c.id] = c.name; });
-      return searchAll(FULL_FIELDS).catch(function () {
+      return (res[1].ok ? Promise.resolve(res[1].ok) : Promise.reject()).catch(function () {
         // Some field sets are not accepted on search: fall back to list fields + per-category lookups.
         return searchAll(LIST_FIELDS).then(function (list) {
           return Promise.all(cats.map(function (c) {
@@ -266,7 +292,8 @@
      Collection rows: Title = key (e.g. "hero.title"), Text, Image, Link.
      Returns { key: { text, image, link } }. Field keys are matched loosely so
      "text"/"Text"/"value" all work. The collection must allow "Anyone" to read. */
-  function loadContent(collectionId) {
+  function loadContent(collectionId) { return cached("loadContent:" + collectionId, function () { return loadContentLive(collectionId); }); }
+  function loadContentLive(collectionId) {
     if (!collectionId) return Promise.resolve({});
     return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 500 } } } })
       .then(function (r) {
@@ -343,7 +370,8 @@
     var m = String(v || "").match(REEL_ID);
     return m ? m[1] : "";
   }
-  function loadReels(collectionId) {
+  function loadReels(collectionId) { return cached("loadReels:" + collectionId, function () { return loadReelsLive(collectionId); }); }
+  function loadReelsLive(collectionId) {
     if (!collectionId) return Promise.resolve([]);
     return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 100 } } } })
       .then(function (r) {
@@ -374,7 +402,8 @@
   /* ---------- Bride gallery (CMS collection of customer photos, not products) ----------
      Fields: Title (bride's name), Photo (image), Caption, Outfit she wore (reference to a
      Wix Stores product), Outfit Link (fallback), Her review, Stars (1-5), Show on Homepage, Sort Order. */
-  function loadBrides(collectionId) {
+  function loadBrides(collectionId) { return cached("loadBrides:" + collectionId, function () { return loadBridesLive(collectionId); }); }
+  function loadBridesLive(collectionId) {
     if (!collectionId) return Promise.resolve([]);
     return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 200 } } } })
       .then(function (r) {

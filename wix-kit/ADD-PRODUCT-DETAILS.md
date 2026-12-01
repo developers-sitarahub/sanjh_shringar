@@ -29,7 +29,7 @@ page shows panels from its Wix Stores info sections or bold titles in its descri
 
 ## Editing details
 
-- **Change a detail:** edit the cell. The website shows it on the next page load.
+- **Change a detail:** edit the cell. Visitors see it within 5 minutes; to check it yourself straight away, open the page with `?fresh` at the end of the address (e.g. `www.sanjhshringar.com/?fresh`).
 - **Line breaks:** press Enter inside a cell to start a new paragraph in the panel.
 
 ## If the collection ever has to be rebuilt
