@@ -756,10 +756,22 @@
       var errBox = $("[data-acct-error]"), ordersP = null;
       function view(which) { loading.hidden = which !== "loading"; out.hidden = which !== "out"; inn.hidden = which !== "in"; }
       function gateError(msg) { errBox.textContent = msg; errBox.hidden = !msg; }
+      if (W && W.loadGoogle) W.loadGoogle().catch(function () { /* the button falls back to Wix's Google sign-in */ });
       $$("[data-acct-login]", out).forEach(function (b) {
         b.addEventListener("click", function () {
-          var label = b.innerHTML; b.disabled = true; b.textContent = "Opening secure login…";
-          goLogin(b.getAttribute("data-acct-login"), new URLSearchParams(location.search).get("back") || "").catch(function () { b.disabled = false; b.innerHTML = label; });
+          var label = b.innerHTML, mode = b.getAttribute("data-acct-login"), back = new URLSearchParams(location.search).get("back") || "";
+          var restore = function () { b.disabled = false; b.innerHTML = label; };
+          b.disabled = true; b.textContent = "Opening secure login…";
+          gateError("");
+          if (mode === "google" && W && W.loginWithGoogle) {
+            W.loginWithGoogle(back).then(function (res) {
+              if (res && res.back) { location.replace(res.back); return; }
+              restore();
+              return finishDirectAuth(res);
+            }).catch(function (e) { restore(); if (e && !e.cancelled && e.message) gateError(e.message); });
+            return;
+          }
+          goLogin(mode, back).catch(restore);
         });
       });
       var verifyToken = "";

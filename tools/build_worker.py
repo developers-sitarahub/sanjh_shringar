@@ -6,6 +6,8 @@ storefront clean URLs on Wix-managed headless hosting.
     /about /contact /policies
     /reel-cover/<id>   -> that Instagram reel's cover image, fetched live from Instagram
                           (Instagram blocks other sites from showing it directly; nothing is stored)
+    POST /api/google-login -> "Log in with Google" through the shop's own Google app (so Google says
+                          "Sanjh Shringar", not "Wix.com"); see googleLogin() below
     anything unknown   -> a small 404 page
 
 Wix serves files that exist (assets/, *.html) before the worker runs, so old
@@ -47,10 +49,90 @@ async function reelCover(id, fetchImpl) {
   }
 }
 
+/* "Log in with Google" with the shop's own Google app.
+   The browser gets a Google access token (Google's popup names the shop) and posts it here. This checks
+   with Google that the token was issued to our Google app for a verified email, finds the Wix member with
+   that email (or creates one), and asks Wix for that member's login tokens. That last step needs a Wix API
+   key, read from the hidden server setting SS_WIX_MEMBERS_KEY; it never leaves the server. */
+const GOOGLE_CLIENT_ID = "299467968136-ttr1i3rtkc15dvjohh0r9mib1u8n9p10.apps.googleusercontent.com";
+const WIX_CLIENT_ID = "55821327-443f-4bf7-a684-860c1c89ced4";
+const WIX_SITE_ID = "45cded4a-4522-4b27-ae1a-b0d43b4dc17a";
+const WIX = "https://www.wixapis.com";
+const JSON_HEADERS = { "Content-Type": "application/json", "Cache-Control": "no-store" };
+const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: JSON_HEADERS });
+
+function serverSetting(name, env) {
+  try { if (typeof process !== "undefined" && process.env && process.env[name]) return process.env[name]; } catch (e) { /* no process */ }
+  return (env && env[name]) || "";
+}
+
+async function wixJson(fetchImpl, path, body, auth) {
+  const res = await fetchImpl(WIX + path, { method: "POST", body: JSON.stringify(body),
+    headers: Object.assign({ "Content-Type": "application/json" }, auth ? { Authorization: auth, "wix-site-id": WIX_SITE_ID } : {}) });
+  const text = await res.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+  if (!res.ok) { const err = new Error(path + " " + res.status + " " + text.slice(0, 200)); err.status = res.status; throw err; }
+  return data;
+}
+
+async function googleLogin(request, env, fetchImpl) {
+  const apiKey = serverSetting("SS_WIX_MEMBERS_KEY", env);
+  // GET: is the server step set up? (the page uses Wix's Google sign-in until it is)
+  if (request.method === "GET") return reply(200, { ready: !!apiKey });
+  if (request.method !== "POST") return reply(405, { error: "Use POST" });
+  if (!apiKey) return reply(503, { error: "Google login isn't set up yet." });
+  let token = "";
+  try { token = String((await request.json()).accessToken || ""); } catch (e) { token = ""; }
+  if (!token || token.length > 4096) return reply(400, { error: "Missing Google sign-in." });
+
+  // 1. Ask Google who this token belongs to, and that it was made for our Google app
+  const ti = await fetchImpl("https://oauth2.googleapis.com/tokeninfo?access_token=" + encodeURIComponent(token));
+  const info = ti.ok ? await ti.json() : {};
+  const verified = info.email_verified === true || info.email_verified === "true";
+  if (!ti.ok || info.aud !== GOOGLE_CLIENT_ID || !info.email || !verified) {
+    return reply(401, { error: "Google sign-in couldn't be verified. Please try again." });
+  }
+  const email = String(info.email).toLowerCase();
+
+  try {
+    // 2. Their name, for a new account
+    let given = "", family = "";
+    try {
+      const ui = await fetchImpl("https://openidconnect.googleapis.com/v1/userinfo", { headers: { Authorization: "Bearer " + token } });
+      if (ui.ok) { const u = await ui.json(); given = u.given_name || ""; family = u.family_name || ""; }
+    } catch (e) { /* name is optional */ }
+
+    // 3. The Wix member with this email, or a new one
+    const found = await wixJson(fetchImpl, "/members/v1/members/query",
+      { query: { filter: { loginEmail: email }, paging: { limit: 1 } } }, apiKey);
+    let member = (found.members || [])[0];
+    if (!member) {
+      const contact = {};
+      if (given) contact.firstName = given;
+      if (family) contact.lastName = family;
+      member = (await wixJson(fetchImpl, "/members/v1/members", { member: { loginEmail: email, contact } }, apiKey)).member;
+    }
+    if (!member || !member.id) throw new Error("no member id");
+    if (member.status === "BLOCKED" || member.status === "OFFLINE") return reply(403, { error: "This account can't log in. Please contact us." });
+
+    // 4. That member's login tokens
+    const visitor = await wixJson(fetchImpl, "/oauth2/token", { clientId: WIX_CLIENT_ID, grantType: "anonymous" });
+    const t = await wixJson(fetchImpl, "/oauth2/token",
+      { grant_type: "authorized_client", scope: "offline_access", member_id: member.id }, visitor.access_token + "," + apiKey);
+    if (!t.access_token) throw new Error("no member token");
+    return reply(200, { access_token: t.access_token, refresh_token: t.refresh_token, expires_in: t.expires_in || 14400 });
+  } catch (e) {
+    console.error("google-login failed:", e && e.message);
+    return reply(502, { error: "Login didn't complete. Please try again in a moment." });
+  }
+}
+
 export default {
   async fetch(request, env, ctx, fetchImpl = fetch) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\\/+$/, "") || "/";
+    if (path === "/api/google-login") return googleLogin(request, env, fetchImpl);
     const reel = path.match(REEL);
     if (reel) return reelCover(reel[1], fetchImpl);
     const name = path === "/" ? "index" : path.slice(1);

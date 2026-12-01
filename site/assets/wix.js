@@ -737,6 +737,57 @@
       return new Promise(function () {}); // the page is leaving
     });
   }
+  /* "Log in with Google" through the shop's own Google app, so Google's popup says "Sanjh Shringar"
+     rather than "Wix.com". Google gives this page an access token; /api/google-login (server/entry.mjs)
+     checks it with Google and returns the Wix member's tokens. If that server step isn't available
+     (not set up yet, or local preview) it falls back to Wix's Google sign-in. */
+  var GOOGLE_CLIENT_ID = "299467968136-ttr1i3rtkc15dvjohh0r9mib1u8n9p10.apps.googleusercontent.com";
+  var gisP = null, googleReady = false;
+  function loadGoogle() {
+    if (googleReady && window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
+    if (!gisP) gisP = fetch("/api/google-login", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : {}; })
+      .catch(function () { return {}; }).then(function (st) {
+        if (!st.ready) { gisP = null; throw new Error("Own Google sign-in isn't set up."); }
+        googleReady = true;
+        return new Promise(function (resolve, reject) {
+          var s = document.createElement("script");
+          s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+          s.onload = function () { resolve(); }; s.onerror = function () { gisP = null; reject(new Error("Google sign-in didn't load.")); };
+          document.head.appendChild(s);
+        });
+      });
+    return gisP;
+  }
+  // Call from the click itself: Google only opens its popup from a click.
+  function loginWithGoogle(back) {
+    back = /^\/(?!\/)/.test(back || "") ? back : "";
+    var wixGoogle = function () { return login(back, "google").then(function () { return new Promise(function () {}); }); };
+    if (!(googleReady && window.google && google.accounts && google.accounts.oauth2)) return wixGoogle();
+    var cartP = getCart().catch(function () { return { lines: [] }; });
+    return new Promise(function (resolve, reject) {
+      google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_CLIENT_ID, scope: "openid email profile",
+        callback: function (r) { if (r && r.access_token) resolve(r.access_token); else reject(new Error("Google sign-in was cancelled.")); },
+        error_callback: function () { reject(Object.assign(new Error(""), { cancelled: true })); }
+      }).requestAccessToken();
+    }).then(function (accessToken) {
+      return fetch("/api/google-login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accessToken: accessToken }) })
+        .then(function (res) {
+          return res.json().catch(function () { return {}; }).then(function (d) {
+            if (res.ok && d.access_token) return d;
+            if (res.status === 404 || res.status === 405 || res.status === 503) return null; // no server step here
+            throw new Error(d.error || "Login didn't complete. Please try again in a moment.");
+          });
+        });
+    }).then(function (d) {
+      if (!d) return wixGoogle();
+      return cartP.then(function (cart) {
+        var carry = cart.lines.filter(function (l) { return l.ref && l.ok; }).map(function (l) { return { ref: l.ref, qty: l.qty }; });
+        return completeMemberToken({ accessToken: d.access_token, refreshToken: d.refresh_token, expiresAt: Date.now() + (d.expires_in || 14400) * 1000 }, carry);
+      }).then(function () { return { ok: true, back: back }; });
+    });
+  }
+
   // /account?back=/order : where to return after logging in (pages on this site only)
   function safeBack() {
     var b = new URLSearchParams(location.search).get("back") || "";
@@ -825,7 +876,7 @@
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
-    isMember: isMember, login: login, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
+    isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();
