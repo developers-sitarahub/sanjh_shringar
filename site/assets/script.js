@@ -759,7 +759,7 @@
       $$("[data-acct-login]", out).forEach(function (b) {
         b.addEventListener("click", function () {
           var label = b.innerHTML; b.disabled = true; b.textContent = "Opening secure login…";
-          goLogin(b.getAttribute("data-acct-login"), "").catch(function () { b.disabled = false; b.innerHTML = label; });
+          goLogin(b.getAttribute("data-acct-login"), new URLSearchParams(location.search).get("back") || "").catch(function () { b.disabled = false; b.innerHTML = label; });
         });
       });
       var verifyToken = "";

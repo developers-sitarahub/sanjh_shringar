@@ -666,18 +666,23 @@
   function randomStr(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a); }
   function isMember() { var t = loadTok(); return !!(t && t.member); }
   function loginRedirectUri() { return location.origin + "/account"; }
-  // mode: "login" or "signup"; back: the page to return to afterwards
+  /* Wix's built-in sign-in connections. Passing one as `idp` sends the customer straight to Google /
+     Facebook and back, skipping Wix's own login page. */
+  var IDP = { google: "0e6a50f5-b523-4e29-990d-f37fa2ffdd69", facebook: "3ecad13f-52c3-483d-911f-31dbcf2a6d23" };
+  // mode: "login", "signup", "google" or "facebook"; back: the page to return to afterwards
   function login(back, mode) {
+    if (!/^\/(?!\/)/.test(back || "")) back = ""; // pages on this site only
     var verifier = randomStr(48), state = randomStr(16), redirectUri = loginRedirectUri();
     return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function (hash) {
       return getCart().catch(function () { return { lines: [] }; }).then(function (cart) {
         var carry = cart.lines.filter(function (l) { return l.ref && l.ok; }).map(function (l) { return { ref: l.ref, qty: l.qty }; });
         try { localStorage.setItem(AUTH_KEY, JSON.stringify({ verifier: verifier, state: state, redirectUri: redirectUri, back: back || "", carry: carry, at: Date.now() })); } catch (e) { /* private mode */ }
-        return req("/redirect-session/v1/redirect-session", { body: {
-          auth: { authRequest: { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: b64url(hash), codeChallengeMethod: "S256",
-            responseMode: "query", responseType: "code", scope: "offline_access", state: state }, prompt: mode === "signup" ? "registration" : "login" },
-          callbacks: { postFlowUrl: location.href }
-        } });
+        var authRequest = { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: b64url(hash), codeChallengeMethod: "S256",
+          responseMode: "query", responseType: "code", scope: "offline_access", state: state };
+        if (IDP[mode]) authRequest.idp = IDP[mode];
+        var auth = { authRequest: authRequest };
+        if (!IDP[mode]) auth.prompt = mode === "signup" ? "registration" : "login";
+        return req("/redirect-session/v1/redirect-session", { body: { auth: auth, callbacks: { postFlowUrl: location.href } } });
       });
     }).then(function (r) {
       var url = r && r.redirectSession && r.redirectSession.fullUrl;
