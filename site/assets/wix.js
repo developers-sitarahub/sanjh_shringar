@@ -33,12 +33,17 @@
       return { accessToken: d.access_token, refreshToken: d.refresh_token, expiresAt: Date.now() + d.expires_in * 1000 };
     });
   }
+  function signedOut() {
+    try { document.dispatchEvent(new Event("ss:auth-changed")); } catch (e) { /* old browser */ }
+  }
   function token() {
     var t = loadTok();
     if (t && t.expiresAt - 60000 > Date.now()) return Promise.resolve(t.accessToken);
     if (!pending) {
+      var member = !!(t && t.member);
       var p = t && t.refreshToken
-        ? mint({ grantType: "refresh_token", refreshToken: t.refreshToken }).catch(function () { return mint({ grantType: "anonymous" }); })
+        ? mint({ grantType: "refresh_token", refreshToken: t.refreshToken }).then(function (f) { f.member = member; return f; })
+            .catch(function () { if (member) setTimeout(signedOut, 0); return mint({ grantType: "anonymous" }); })
         : mint({ grantType: "anonymous" });
       pending = p.then(function (fresh) { saveTok(fresh); pending = null; return fresh.accessToken; },
                        function (e) { pending = null; throw e; });
@@ -459,6 +464,7 @@
         image: img(a.image || li.image, 200, 260),
         slug: url && (url.relativePath || (typeof url === "string" ? url : "")) ? String(url.relativePath || url).split("/").pop() : "",
         productId: (li.catalogReference || (li.source && li.source.catalogReference) || {}).catalogItemId,
+        ref: li.catalogReference || (li.source && li.source.catalogReference) || null,
         ok: !li.status || li.status === "IN_STOCK"
       };
     });
@@ -645,11 +651,124 @@
     });
   }
 
+  /* ---------- Customer accounts (Wix Members) ----------
+     Login and sign-up happen on Wix's own secure login page (OAuth with PKCE). Wix sends the
+     customer back to /account?code=…, where the code becomes a member token. The token replaces
+     the visitor token, so the bag, checkout and orders all belong to the member from then on.
+     The return address must be allowed in Wix: Headless Settings → OAuth app → allowed redirect URIs. */
+  var AUTH_KEY = "ss-auth-pending";
+  function b64url(bytes) {
+    var s = ""; bytes = new Uint8Array(bytes);
+    for (var i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function randomStr(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return b64url(a); }
+  function isMember() { var t = loadTok(); return !!(t && t.member); }
+  function loginRedirectUri() { return location.origin + "/account"; }
+  // mode: "login" or "signup"; back: the page to return to afterwards
+  function login(back, mode) {
+    var verifier = randomStr(48), state = randomStr(16), redirectUri = loginRedirectUri();
+    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)).then(function (hash) {
+      return getCart().catch(function () { return { lines: [] }; }).then(function (cart) {
+        var carry = cart.lines.filter(function (l) { return l.ref && l.ok; }).map(function (l) { return { ref: l.ref, qty: l.qty }; });
+        try { localStorage.setItem(AUTH_KEY, JSON.stringify({ verifier: verifier, state: state, redirectUri: redirectUri, back: back || "", carry: carry, at: Date.now() })); } catch (e) { /* private mode */ }
+        return req("/redirect-session/v1/redirect-session", { body: {
+          auth: { authRequest: { clientId: CLIENT_ID, redirectUri: redirectUri, codeChallenge: b64url(hash), codeChallengeMethod: "S256",
+            responseMode: "query", responseType: "code", scope: "offline_access", state: state }, prompt: mode === "signup" ? "registration" : "login" },
+          callbacks: { postFlowUrl: location.href }
+        } });
+      });
+    }).then(function (r) {
+      var url = r && r.redirectSession && r.redirectSession.fullUrl;
+      if (!url) throw new Error("Login is not available right now.");
+      location.href = url;
+    });
+  }
+  // On /account?code=…&state=…: turn the code into a member token. Resolves with { back } or null when there's no login to finish.
+  function finishLogin(params) {
+    var code = params.get("code"), state = params.get("state"), err = params.get("error");
+    var p = null;
+    try { p = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch (e) { p = null; }
+    if (!code && !err) return Promise.resolve(null);
+    try { localStorage.removeItem(AUTH_KEY); } catch (e) { /* unavailable */ }
+    if (err) return Promise.reject(new Error(params.get("error_description") || "Login was cancelled."));
+    if (!p || p.state !== state) return Promise.reject(new Error("This login link has expired. Please log in again."));
+    return mint({ grantType: "authorization_code", code: code, codeVerifier: p.verifier, redirectUri: p.redirectUri }).then(function (t) {
+      t.member = true; saveTok(t); pending = null;
+      // Bring the visitor's bag along into the member's bag (lines already there are left as they are)
+      var carry = p.carry || [];
+      var move = !carry.length ? Promise.resolve() : getCart().catch(function () { return { lines: [] }; }).then(function (cart) {
+        var have = {};
+        cart.lines.forEach(function (l) { if (l.ref) have[JSON.stringify(l.ref)] = 1; });
+        var items = carry.filter(function (c) { return !have[JSON.stringify(c.ref)]; })
+          .map(function (c) { return { quantity: c.qty, catalogReference: c.ref }; });
+        return items.length ? req(CART + "/add-line-items", { body: { catalogItems: items } }) : null;
+      }).catch(function (e) { console.warn("[Sanjh Shringar] Couldn't move the bag into your account:", e && e.message); });
+      return move.then(function () { signedOut(); return { back: p.back || "" }; });
+    });
+  }
+  // Sign out of the site and of the Wix login session, then return to `back`.
+  function logout(back) {
+    var done = function (url) {
+      saveTok(null); mem = null; pending = null;
+      try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* unavailable */ }
+      signedOut();
+      location.href = url || back || "/";
+    };
+    return req("/redirect-session/v1/redirect-session", { body: {
+      logout: { clientId: CLIENT_ID }, callbacks: { postFlowUrl: location.origin + (back || "/") } } })
+      .then(function (r) { done(r && r.redirectSession && r.redirectSession.fullUrl); }, function () { done(""); });
+  }
+
+  /* The member's own profile: name, email, phone and saved addresses (Wix contact addresses). */
+  function toMemberAddress(a) {
+    a = a || {};
+    var street = a.streetAddress ? [a.streetAddress.number, a.streetAddress.name].filter(Boolean).join(" ") : "";
+    return { id: a.id || a._id || "", line1: a.addressLine || a.addressLine1 || street, line2: a.addressLine2 || "", city: a.city || "",
+      state: a.subdivision || "", pin: a.postalCode || "", country: a.country || "IN" };
+  }
+  function toMe(m) {
+    m = m || {}; var c = m.contact || {}, prof = m.profile || {};
+    return {
+      id: m.id || m._id || "", email: m.loginEmail || (c.emails || [])[0] || "",
+      firstName: c.firstName || "", lastName: c.lastName || "",
+      name: [c.firstName, c.lastName].filter(Boolean).join(" ") || prof.nickname || "",
+      phone: String((c.phones || [])[0] || "").replace(/\D/g, "").replace(/^91(?=\d{10}$)/, ""),
+      photo: prof.photo && prof.photo.url ? prof.photo.url : "",
+      since: m.createdDate || m._createdDate || "",
+      addresses: (c.addresses || []).map(toMemberAddress).filter(function (a) { return a.line1 || a.city; })
+    };
+  }
+  function getMe() {
+    if (!isMember()) return Promise.resolve(null);
+    return req("/members/v1/members/my", { method: "GET", query: { fieldsets: "FULL" } })
+      .then(function (r) { return r && r.member ? toMe(r.member) : null; });
+  }
+  // patch: any of firstName, lastName, phone (10 digits), addresses (list, the first one is the default)
+  function updateMe(id, patch) {
+    var contact = {};
+    if ("firstName" in patch) contact.firstName = patch.firstName;
+    if ("lastName" in patch) contact.lastName = patch.lastName;
+    if ("phone" in patch) contact.phones = patch.phone ? ["+91" + patch.phone] : [];
+    if (patch.addresses) contact.addresses = patch.addresses.map(function (a) {
+      return { addressLine: a.line1, addressLine2: a.line2 || undefined, city: a.city, subdivision: a.state, postalCode: a.pin, country: "IN" };
+    });
+    return req("/members/v1/members/" + encodeURIComponent(id), { method: "PATCH", body: { member: { contact: contact } } })
+      .then(function (r) { return r && r.member ? toMe(r.member) : getMe(); });
+  }
+  // The member's orders, newest first.
+  function myOrders() {
+    if (!isMember()) return Promise.resolve([]);
+    return req("/ecom/v1/orders/search", { body: { search: { sort: [{ fieldName: "createdDate", order: "DESC" }], cursorPaging: { limit: 50 } } } })
+      .then(function (r) { return (r && r.orders || []).map(toOrder); });
+  }
+
   window.SSWix = {
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
+    isMember: isMember, login: login, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

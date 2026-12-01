@@ -1,0 +1,54 @@
+TITLE: My Account | Sanjh Shringar
+DESC: Log in to your Sanjh Shringar account to track orders, save delivery addresses and keep your wishlist.
+BODY: account-page
+---
+<section class="acct" data-acct>
+  <div class="container acct__inner">
+
+    <!-- Loading -->
+    <div class="acct__loading" data-acct-loading role="status" aria-live="polite">
+      <span class="acct__spin" aria-hidden="true"></span>
+      <p data-acct-loading-text>Loading your account…</p>
+    </div>
+
+    <!-- Signed out: login / sign up -->
+    <div class="acct-gate" data-acct-out hidden>
+      <div class="acct-gate__card">
+        <span class="eyebrow">My account</span>
+        <h1 class="x-h2">Login <em>or</em> sign up</h1>
+        <p class="acct-gate__lead">One account for your orders, saved addresses and wishlist.</p>
+        <p class="acct-gate__error" data-acct-error role="alert" hidden></p>
+        <button type="button" class="btn btn--primary btn--block" data-acct-login="login"><svg class="icon"><use href="#i-user"/></svg> Login</button>
+        <button type="button" class="btn btn--outline btn--block" data-acct-login="signup">New here? Create an account</button>
+        <p class="acct-gate__fine">You'll log in on Wix's secure page (our store runs on Wix) and come straight back here.
+          By continuing you agree to our <a href="/policies">policies</a>.</p>
+      </div>
+      <ul class="acct-gate__perks">
+        <li><svg class="icon"><use href="#i-truck"/></svg><div><strong>Track every order</strong><span>Status and bills for all your orders, in one place.</span></div></li>
+        <li><svg class="icon"><use href="#i-pin"/></svg><div><strong>Faster checkout</strong><span>Your saved address is filled in for you, on any device.</span></div></li>
+        <li><svg class="icon"><use href="#i-heart"/></svg><div><strong>Your wishlist</strong><span>Keep the looks you love together.</span></div></li>
+        <li><svg class="icon"><use href="#i-bag"/></svg><div><strong>Your bag comes with you</strong><span>Anything in your bag moves into your account when you log in.</span></div></li>
+      </ul>
+    </div>
+
+    <!-- Signed in -->
+    <div class="acct-app" data-acct-in hidden>
+      <aside class="acct-side">
+        <div class="acct-me">
+          <span class="acct-me__avatar" data-acct-avatar aria-hidden="true"></span>
+          <div><strong data-acct-name></strong><span data-acct-email></span></div>
+        </div>
+        <nav class="acct-nav" aria-label="Account">
+          <a href="#overview" data-acct-tab="overview"><svg class="icon"><use href="#i-layers"/></svg>Overview</a>
+          <a href="#orders" data-acct-tab="orders"><svg class="icon"><use href="#i-bag"/></svg>Orders</a>
+          <a href="#addresses" data-acct-tab="addresses"><svg class="icon"><use href="#i-pin"/></svg>Addresses</a>
+          <a href="#wishlist" data-acct-tab="wishlist"><svg class="icon"><use href="#i-heart"/></svg>Wishlist</a>
+          <a href="#profile" data-acct-tab="profile"><svg class="icon"><use href="#i-user"/></svg>Profile</a>
+          <button type="button" data-acct-logout><svg class="icon"><use href="#i-arrow"/></svg>Logout</button>
+        </nav>
+      </aside>
+      <div class="acct-main" data-acct-panel tabindex="-1"></div>
+    </div>
+
+  </div>
+</section>

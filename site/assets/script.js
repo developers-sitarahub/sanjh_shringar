@@ -572,25 +572,35 @@
       { k: "pin", label: "PIN code", auto: "postal-code", pattern: "[0-9]{6}", inputmode: "numeric" },
       { k: "state", label: "State", select: true, full: true }
     ];
+    // One form field (used by the bag's delivery step and the account page). v = current values.
+    function fieldHTML(f, v, pre) {
+      var id = pre + f.k, val = esc(v[f.k] || "");
+      var input = f.select
+        ? '<select id="' + id + '" name="' + f.k + '" required autocomplete="address-level1"><option value="">Select your state</option>' +
+            STATES.map(function (s) { return '<option value="' + s[0] + '"' + (v.state === s[0] ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>"
+        : '<input id="' + id + '" name="' + f.k + '" type="' + (f.type || "text") + '" autocomplete="' + f.auto + '" value="' + val + '"' +
+            (f.optional ? "" : " required") + (f.pattern ? ' pattern="' + f.pattern + '"' : "") + (f.inputmode ? ' inputmode="' + f.inputmode + '"' : "") +
+            (f.type === "tel" ? ' inputmode="numeric" maxlength="10"' : "") + (f.placeholder ? ' placeholder="' + f.placeholder + '"' : "") +
+            (f.readonly ? " readonly" : "") + ">";
+      if (f.prefix) input = '<div class="ship__tel"><span>' + f.prefix + "</span>" + input + "</div>";
+      return '<div class="f' + (f.full ? " f--full" : "") + '"><label for="' + id + '">' + f.label + (f.optional ? " <span>(optional)</span>" : "") + "</label>" +
+        input + (f.hintText ? '<p class="f__hint">' + f.hintText + "</p>" : "") + '<p class="f__err"></p></div>';
+    }
+    function addrFields(keys) { return ADDR_FIELDS.filter(function (f) { return keys.indexOf(f.k) > -1; }); }
+    // A signed-in customer's details and default address (the first address on their Wix account)
+    function memberContact(me) { return { email: me.email, firstName: me.firstName, lastName: me.lastName, phone: me.phone }; }
+    function memberDefault(me) {
+      var a = me && me.addresses[0];
+      return a ? Object.assign(memberContact(me), { line1: a.line1, line2: a.line2, city: a.city, pin: a.pin, state: a.state }) : null;
+    }
     function renderAddressStep() {
       var body = $("[data-cart-body]"), foot = $("[data-cart-foot]");
-      var saved = load(ADDR_KEY, null), v = saved || {};
+      var saved = acctMe ? memberDefault(acctMe) : load(ADDR_KEY, null), v = saved || (acctMe ? memberContact(acctMe) : {});
       body.innerHTML = '<form class="form ship" id="ship-form" novalidate>' +
         '<button type="button" class="ship__back" data-ship-back><svg class="icon"><use href="#i-arrow"/></svg> Back to bag</button>' +
         '<h3 class="h3 ship__title">Delivery details</h3>' +
-        (saved ? savedCard(saved) : "") +
-        '<div class="form__grid">' + ADDR_FIELDS.map(function (f) {
-          var id = "ship-" + f.k, val = esc(v[f.k] || "");
-          var input = f.select
-            ? '<select id="' + id + '" name="' + f.k + '" required autocomplete="address-level1"><option value="">Select your state</option>' +
-                STATES.map(function (s) { return '<option value="' + s[0] + '"' + (v.state === s[0] ? " selected" : "") + ">" + s[1] + "</option>"; }).join("") + "</select>"
-            : '<input id="' + id + '" name="' + f.k + '" type="' + (f.type || "text") + '" autocomplete="' + f.auto + '" value="' + val + '"' +
-                (f.optional ? "" : " required") + (f.pattern ? ' pattern="' + f.pattern + '"' : "") + (f.inputmode ? ' inputmode="' + f.inputmode + '"' : "") +
-                (f.type === "tel" ? ' inputmode="numeric" maxlength="10"' : "") + (f.placeholder ? ' placeholder="' + f.placeholder + '"' : "") + ">";
-          if (f.prefix) input = '<div class="ship__tel"><span>' + f.prefix + "</span>" + input + "</div>";
-          return '<div class="f' + (f.full ? " f--full" : "") + '"><label for="' + id + '">' + f.label + (f.optional ? " <span>(optional)</span>" : "") + "</label>" +
-            input + '<p class="f__err"></p></div>';
-        }).join("") + "</div>" +
+        (saved ? (acctMe ? accountCard(saved) : savedCard(saved)) : (acctMe ? "" : '<p class="ship__note"><a href="/account" data-acct-go>Log in</a> to use the addresses saved in your account.</p>')) +
+        '<div class="form__grid">' + ADDR_FIELDS.map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
         '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India</p>' +
         "</form>";
       foot.innerHTML =
@@ -611,6 +621,17 @@
         '<div class="ship__saved-actions"><button type="button" class="ship__link" data-ship-edit>Edit</button>' +
         '<button type="button" class="ship__link ship__link--danger" data-ship-delete>Delete</button></div>' +
         '<p class="ship__note">It\'s filled in below. Change anything and keep "Save this as my default address" ticked to update it.</p></div>';
+    }
+    function addrLines(a) {
+      var st = STATES.filter(function (x) { return x[0] === a.state; })[0];
+      return [[a.line1, a.line2].filter(Boolean).join(", "), [a.city, (st ? st[1] : "") + (a.pin ? " " + a.pin : "")].filter(Boolean).join(", ")].filter(Boolean);
+    }
+    // Signed in: the default address comes from the account; it's managed on /account#addresses.
+    function accountCard(a) {
+      return '<div class="ship__saved"><p class="ship__saved-h">Your default address</p>' +
+        "<address>" + [[a.firstName, a.lastName].join(" ").trim()].concat(addrLines(a), a.phone ? ["+91 " + a.phone] : []).filter(Boolean).map(esc).join("<br>") + "</address>" +
+        '<div class="ship__saved-actions"><a class="ship__link" href="/account#addresses">Manage addresses</a></div>' +
+        '<p class="ship__note">It\'s filled in below. Change anything and keep "Save this as my default address" ticked to update your account.</p></div>';
     }
     function deleteSavedAddress(btn) {
       if (!btn.hasAttribute("data-armed")) {
@@ -656,6 +677,18 @@
       addr.stateName = st ? st[1] : "";
       return addr;
     }
+    function sameAddress(a, b) { return a.line1 === b.line1 && a.line2 === b.line2 && a.city === b.city && a.pin === b.pin && a.state === b.state; }
+    // Put addr first (the default) in the member's Wix addresses; fill in missing name/phone on the account too.
+    function saveToAccount(addr) {
+      var list = [addr].concat(acctMe.addresses.filter(function (a) { return !sameAddress(a, addr); }));
+      var patch = { addresses: list };
+      if (!acctMe.firstName) patch.firstName = addr.firstName;
+      if (!acctMe.lastName) patch.lastName = addr.lastName;
+      if (!acctMe.phone) patch.phone = addr.phone;
+      return W.updateMe(acctMe.id, patch).then(function (me) { if (me) acctMe = me; }, function (e) {
+        console.warn("[Sanjh Shringar] Couldn't save the address to your account:", e && e.message);
+      });
+    }
     // Wait for the Wix save, but never hold the customer up for long.
     function withTimeout(p, ms) { return Promise.race([p, new Promise(function (r) { setTimeout(r, ms); })]); }
     function submitAddress(form) {
@@ -664,7 +697,9 @@
       var btn = $("[form=ship-form][type=submit]"), keep = $("#ship-save");
       btn.disabled = true; btn.textContent = "Opening secure checkout…";
       var saving = Promise.resolve();
-      if (keep && keep.checked) {
+      if (keep && keep.checked && acctMe && W.updateMe) {
+        saving = withTimeout(saveToAccount(addr), 5000);
+      } else if (keep && keep.checked) {
         save(ADDR_KEY, addr);
         var sig = JSON.stringify(addr), coll = (window.SS_WIX || {}).addressesCollection;
         if (load(ADDR_SYNCED, "") !== sig && W && W.saveAddress && coll) {
@@ -691,6 +726,259 @@
       if (!el.closest || !el.closest("#ship-form") || el.getAttribute("aria-invalid") !== "true") return;
       if (!addrError(el)) { el.setAttribute("aria-invalid", "false"); el.closest(".f").querySelector(".f__err").textContent = ""; }
     });
+
+    /* ======================================================================
+       ACCOUNT — Wix member login, orders, addresses, wishlist, profile
+       ====================================================================== */
+    var acctMe = null;
+    var meP = LIVE && W.isMember && W.isMember() ? W.getMe().catch(function (e) { console.warn("[Sanjh Shringar] Account unavailable:", e && e.message); return null; }) : Promise.resolve(null);
+    function markAccount(me) {
+      $$("[data-acct-link]").forEach(function (a) {
+        a.classList.toggle("is-in", !!me);
+        a.setAttribute("aria-label", me ? "My account" : "Login or sign up");
+        var lab = $("[data-acct-label]", a); if (lab) lab.textContent = me ? "My account" : "Login / Sign up";
+      });
+    }
+    meP.then(function (me) { acctMe = me; markAccount(me); });
+    document.addEventListener("ss:auth-changed", function () { if (!(W && W.isMember && W.isMember())) { acctMe = null; markAccount(null); } });
+    function goLogin(mode, back) {
+      if (!LIVE || !W.login) { showToast("Accounts are unavailable right now."); return Promise.resolve(); }
+      return W.login(back == null ? location.pathname + location.search + location.hash : back, mode).catch(function (e) {
+        showToast((e && e.message) || "Login is unavailable right now.");
+        throw e;
+      });
+    }
+    // "Log in" links outside the account page come back to the page they were on
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest("[data-acct-go]");
+      if (!a || acctMe) return;
+      e.preventDefault(); goLogin("login").catch(function () {});
+    });
+
+    var acctRoot = $("[data-acct]");
+    if (acctRoot) (function () {
+      var loading = $("[data-acct-loading]"), out = $("[data-acct-out]"), inn = $("[data-acct-in]"), panel = $("[data-acct-panel]");
+      var errBox = $("[data-acct-error]"), ordersP = null;
+      function view(which) { loading.hidden = which !== "loading"; out.hidden = which !== "out"; inn.hidden = which !== "in"; }
+      function gateError(msg) { errBox.textContent = msg; errBox.hidden = !msg; }
+      $$("[data-acct-login]", out).forEach(function (b) {
+        b.addEventListener("click", function () {
+          var label = b.innerHTML; b.disabled = true; b.textContent = "Opening secure login…";
+          goLogin(b.getAttribute("data-acct-login"), "").catch(function () { b.disabled = false; b.innerHTML = label; });
+        });
+      });
+      if (!LIVE || !W.finishLogin) { $("[data-acct-loading-text]").textContent = "Accounts are unavailable right now. Please try again later."; return; }
+
+      W.finishLogin(params).then(function (res) {
+        if (!res) return meP;
+        history.replaceState(null, "", "/account" + location.hash);
+        if (res.back && res.back.indexOf("/account") !== 0) { location.replace(res.back); return new Promise(function () {}); }
+        return W.getMe();
+      }).then(function (me) {
+        acctMe = me; markAccount(me);
+        if (!me) {
+          if (W.isMember()) gateError("We couldn't load your account. Please log in again.");
+          view("out"); return;
+        }
+        view("in"); renderMe(); route();
+      }).catch(function (e) {
+        gateError((e && e.message) || "Login didn't complete. Please try again.");
+        history.replaceState(null, "", "/account");
+        view("out");
+      });
+
+      $("[data-acct-logout]").addEventListener("click", function (e) {
+        var b = e.currentTarget; b.disabled = true; b.lastChild.textContent = "Logging out…";
+        W.logout("/");
+      });
+      window.addEventListener("hashchange", function () { if (acctMe) route(); });
+
+      function renderMe() {
+        var nm = acctMe.name || acctMe.email.split("@")[0];
+        $("[data-acct-name]").textContent = nm || "Your account";
+        $("[data-acct-email]").textContent = acctMe.email;
+        var av = $("[data-acct-avatar]");
+        av.innerHTML = acctMe.photo ? '<img src="' + esc(acctMe.photo) + '" alt="">' : esc((nm || "S").charAt(0).toUpperCase());
+      }
+      function route() {
+        var tab = (location.hash || "#overview").slice(1);
+        if (!TABS[tab]) tab = "overview";
+        $$("[data-acct-tab]").forEach(function (a) { a.setAttribute("aria-current", a.getAttribute("data-acct-tab") === tab ? "page" : "false"); });
+        TABS[tab]();
+        document.title = (tab === "overview" ? "My Account" : tab.charAt(0).toUpperCase() + tab.slice(1)) + " | Sanjh Shringar";
+      }
+      function focusPanel() { if (window.innerWidth < 900) panel.scrollIntoView({ block: "start", behavior: "smooth" }); }
+      function head(title, sub) { return '<header class="acct-head"><h1 class="h2">' + title + "</h1>" + (sub ? "<p>" + sub + "</p>" : "") + "</header>"; }
+      function empty(icon, title, text, cta) {
+        return '<div class="acct-empty"><svg class="icon icon--lg"><use href="#i-' + icon + '"/></svg><p class="h3">' + title + "</p><p>" + text + "</p>" + (cta || "") + "</div>";
+      }
+      function loadOrders() {
+        if (!ordersP) ordersP = W.myOrders().catch(function (e) { ordersP = null; throw e; });
+        return ordersP;
+      }
+
+      var TABS = {
+        overview: function () {
+          var first = acctMe.firstName || acctMe.name.split(" ")[0] || "";
+          var def = acctMe.addresses[0];
+          panel.innerHTML = head("Hello" + (first ? ", " + esc(first) : ""), "Everything about your orders and details, in one place.") +
+            '<div class="acct-tiles">' +
+              tile("orders", "bag", "Orders", "Track, view bills and reorder", "data-tile-orders") +
+              tile("addresses", "pin", "Addresses", def ? esc(addrLines(def)[0] || "") : "Save addresses for faster checkout") +
+              tile("wishlist", "heart", "Wishlist", wish.length ? wish.length + " saved look" + (wish.length > 1 ? "s" : "") : "Save the looks you love") +
+              tile("profile", "user", "Profile details", "Name, phone and login email") +
+            "</div>" +
+            '<div class="acct-help"><div><strong>Need help with an order?</strong><span>Our stylists reply on WhatsApp, usually within the hour.</span></div>' +
+              '<a class="btn btn--wa" href="' + WA + '"><svg class="icon"><use href="#i-chat"/></svg> Chat with us</a></div>';
+          loadOrders().then(function (list) {
+            var t = $("[data-tile-orders]", panel);
+            if (t) t.textContent = list.length ? list.length + " order" + (list.length > 1 ? "s" : "") + " · latest " + fmtShort(list[0].date) : "No orders yet";
+          }, function () {});
+        },
+        orders: function () {
+          panel.innerHTML = head("Orders", "All the orders placed from your account.") + '<div class="acct-list" aria-busy="true"><div class="bill__skel"><span></span><span></span><span></span></div></div>';
+          focusPanel();
+          loadOrders().then(function (list) {
+            var box = $(".acct-list", panel); if (!box) return;
+            box.removeAttribute("aria-busy");
+            box.innerHTML = list.length ? list.map(orderCard).join("")
+              : empty("bag", "No orders yet", "When you place an order while logged in, it shows up here.", '<a class="btn btn--primary" href="/shop">Start shopping</a>');
+          }, function () {
+            var box = $(".acct-list", panel); if (!box) return;
+            var last = load("ss-last-order", "");
+            box.innerHTML = empty("bag", "We couldn't load your orders", "Please refresh in a moment." + (last ? " Your most recent bill is still available." : ""),
+              (last ? '<a class="btn btn--outline" href="/order?orderId=' + encodeURIComponent(last) + '">View last bill</a>' : "") +
+              '<button type="button" class="btn btn--primary" data-acct-retry>Try again</button>');
+          });
+        },
+        addresses: function () { renderAddresses(); focusPanel(); },
+        wishlist: function () {
+          var items = wish.map(byHandle).filter(Boolean);
+          panel.innerHTML = head("Wishlist", items.length ? items.length + " saved look" + (items.length > 1 ? "s" : "") : "") +
+            (items.length ? '<div class="grid-products grid-products--3 acct-wish">' + items.map(card).join("") + "</div>"
+              : empty("heart", "Your wishlist is empty", "Tap the heart on any look to save it here.", '<a class="btn btn--primary" href="/shop">Explore the collection</a>'));
+          focusPanel();
+        },
+        profile: function () {
+          var F = [
+            { k: "email", label: "Login email", type: "email", auto: "email", full: true, readonly: true, hintText: "This is the email you log in with." },
+            { k: "firstName", label: "First name", auto: "given-name" },
+            { k: "lastName", label: "Last name", auto: "family-name" },
+            { k: "phone", label: "Mobile number", type: "tel", auto: "tel-national", full: true, prefix: "+91" }
+          ];
+          panel.innerHTML = head("Profile details", "Used to fill in your checkout and to contact you about orders.") +
+            '<form class="form acct-form" data-acct-profile novalidate><div class="form__grid">' + F.map(function (f) { return fieldHTML(f, acctMe, "pf-"); }).join("") + "</div>" +
+            '<div class="acct-form__actions"><button class="btn btn--primary" type="submit">Save changes</button></div></form>';
+          focusPanel();
+        }
+      };
+      function tile(tab, icon, title, sub, attr) {
+        return '<a class="acct-tile" href="#' + tab + '"><svg class="icon"><use href="#i-' + icon + '"/></svg><strong>' + title + "</strong><span" + (attr ? " " + attr : "") + ">" + sub + "</span></a>";
+      }
+      function fmtShort(d) { var t = d ? new Date(d) : null; return t && !isNaN(t) ? t.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : ""; }
+      function orderStatus(o) {
+        if (o.status === "CANCELED" || o.paymentStatus === "DECLINED") return ["Cancelled", "is-bad"];
+        if (/REFUNDED/.test(o.paymentStatus)) return ["Refunded", "is-bad"];
+        if (o.fulfillment === "FULFILLED") return ["Shipped", "is-ok"];
+        if (o.paid) return ["Confirmed", "is-ok"];
+        return ["Payment pending", "is-warn"];
+      }
+      function orderCard(o) {
+        var st = orderStatus(o), shown = o.items.slice(0, 3);
+        return '<article class="acct-order"><header><div><strong>Order' + (o.number ? " #" + esc(o.number) : "") + "</strong><span>Placed " + fmtShort(o.date) + "</span></div>" +
+          '<span class="acct-badge ' + st[1] + '">' + st[0] + "</span></header>" +
+          '<ul class="acct-order__items">' + shown.map(function (i) {
+            return "<li>" + (i.image ? '<img src="' + esc(i.image) + '" alt="" loading="lazy">' : '<span class="acct-order__ph"></span>') +
+              "<div><strong>" + esc(i.name) + "</strong><span>" + esc(i.desc.join(" · ")) + (i.qty > 1 ? " · Qty " + i.qty : "") + "</span></div></li>";
+          }).join("") + (o.items.length > shown.length ? '<li class="acct-order__more">+ ' + (o.items.length - shown.length) + " more</li>" : "") + "</ul>" +
+          "<footer><span>Total <strong>" + inr(o.total) + "</strong></span>" +
+          '<a class="link-arrow" href="/order?orderId=' + encodeURIComponent(o.id) + '">View bill <svg class="icon"><use href="#i-arrow"/></svg></a></footer></article>';
+      }
+
+      /* Addresses: the first one is the default (it fills in the checkout). */
+      var editing = null; // index being edited, "new", or null
+      function renderAddresses() {
+        var list = acctMe.addresses;
+        var form = function (v) {
+          return '<form class="form acct-form acct-addr-form" data-acct-addr novalidate><h2 class="h3">' + (editing === "new" ? "Add a new address" : "Edit address") + "</h2>" +
+            '<div class="form__grid">' + addrFields(["line1", "line2", "city", "pin", "state"]).map(function (f) { return fieldHTML(f, v, "ad-"); }).join("") + "</div>" +
+            (editing === "new" || editing > 0 ? '<label class="check"><input type="checkbox" name="makeDefault"' + (!list.length ? " checked disabled" : "") + "> Make this my default address</label>" : "") +
+            '<div class="acct-form__actions"><button class="btn btn--primary" type="submit">Save address</button><button class="btn btn--outline" type="button" data-addr-cancel>Cancel</button></div></form>';
+        };
+        panel.innerHTML = head("Addresses", "Your default address is filled in for you at checkout.") +
+          (editing === "new" ? form({}) : "") +
+          (list.length ? '<div class="acct-addrs">' + list.map(function (a, i) {
+            if (editing === i) return form(a);
+            return '<article class="acct-addr">' + (i === 0 ? '<span class="acct-badge is-ok">Default</span>' : "") +
+              "<strong>" + esc(acctMe.name || "") + "</strong><address>" + addrLines(a).map(esc).join("<br>") + (acctMe.phone ? "<br>Mobile: +91 " + esc(acctMe.phone) : "") + "</address>" +
+              '<div class="acct-addr__actions"><button type="button" class="ship__link" data-addr-edit="' + i + '">Edit</button>' +
+              '<button type="button" class="ship__link ship__link--danger" data-addr-remove="' + i + '">Remove</button>' +
+              (i > 0 ? '<button type="button" class="ship__link" data-addr-default="' + i + '">Make default</button>' : "") + "</div></article>";
+          }).join("") + "</div>"
+            : (editing === "new" ? "" : empty("pin", "No saved addresses", "Save an address and it's filled in for you at checkout.", ""))) +
+          (editing === "new" ? "" : '<button type="button" class="btn btn--outline acct-add" data-addr-new><svg class="icon"><use href="#i-plus"/></svg> Add a new address</button>');
+        var f = $("[data-acct-addr] input", panel); if (f) f.focus();
+      }
+      function saveAddresses(list, msg) {
+        panel.classList.add("is-busy");
+        return W.updateMe(acctMe.id, { addresses: list }).then(function (me) {
+          if (me) acctMe = me; editing = null; renderAddresses(); showToast(msg);
+        }, function (e) {
+          showToast((e && e.message) || "Couldn't save. Please try again.");
+        }).finally(function () { panel.classList.remove("is-busy"); });
+      }
+
+      panel.addEventListener("click", function (e) {
+        var t = e.target.closest("[data-addr-new],[data-addr-edit],[data-addr-remove],[data-addr-default],[data-addr-cancel],[data-acct-retry]");
+        if (!t || panel.classList.contains("is-busy")) return;
+        var list = acctMe.addresses.slice();
+        if (t.hasAttribute("data-acct-retry")) { route(); return; }
+        if (t.hasAttribute("data-addr-new")) { editing = "new"; renderAddresses(); return; }
+        if (t.hasAttribute("data-addr-cancel")) { editing = null; renderAddresses(); return; }
+        if (t.hasAttribute("data-addr-edit")) { editing = +t.getAttribute("data-addr-edit"); renderAddresses(); return; }
+        if (t.hasAttribute("data-addr-default")) {
+          var i = +t.getAttribute("data-addr-default"), a = list.splice(i, 1)[0];
+          saveAddresses([a].concat(list), "Default address updated"); return;
+        }
+        if (t.hasAttribute("data-addr-remove")) {
+          if (!t.hasAttribute("data-armed")) {
+            t.setAttribute("data-armed", ""); t.textContent = "Tap again to remove";
+            setTimeout(function () { if (t.isConnected) { t.removeAttribute("data-armed"); t.textContent = "Remove"; } }, 4000);
+            return;
+          }
+          list.splice(+t.getAttribute("data-addr-remove"), 1);
+          saveAddresses(list, "Address removed");
+        }
+      });
+      panel.addEventListener("submit", function (e) {
+        e.preventDefault();
+        if (panel.classList.contains("is-busy")) return;
+        var form = e.target;
+        var v = readAddress(form);
+        if (!v) return;
+        if (form.hasAttribute("data-acct-profile")) {
+          var btn = $("button[type=submit]", form); btn.disabled = true; btn.textContent = "Saving…";
+          W.updateMe(acctMe.id, { firstName: v.firstName, lastName: v.lastName, phone: v.phone }).then(function (me) {
+            if (me) acctMe = me; renderMe(); showToast("Your profile has been saved");
+          }, function (err) { showToast((err && err.message) || "Couldn't save. Please try again."); })
+            .finally(function () { btn.disabled = false; btn.textContent = "Save changes"; });
+          return;
+        }
+        var list = acctMe.addresses.slice(), def = $("[name=makeDefault]", form);
+        if (editing === "new") {
+          if (def && def.checked) list.unshift(v); else list.push(v);
+        } else {
+          list.splice(editing, 1);
+          if (def && def.checked) list.unshift(v); else list.splice(editing, 0, v);
+        }
+        saveAddresses(list, "Address saved");
+      });
+      panel.addEventListener("input", function (e) {
+        var el = e.target;
+        if (el.getAttribute("aria-invalid") !== "true") return;
+        if (!addrError(el)) { el.setAttribute("aria-invalid", "false"); el.closest(".f").querySelector(".f__err").textContent = ""; }
+      });
+    })();
 
     function addToBag(p, sel, qty) {
       if (busy) return Promise.resolve();

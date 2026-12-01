@@ -19,7 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE, OUT = ROOT / "site", ROOT / "server"
-PAGES = ["shop", "product", "about", "contact", "policies", "order"]
+PAGES = ["shop", "product", "about", "contact", "policies", "order", "account"]
 
 NOT_FOUND = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Page not found | Sanjh Shringar</title><meta name="robots" content="noindex"><link rel="icon" href="/assets/favicon.png">
