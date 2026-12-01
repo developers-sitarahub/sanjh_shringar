@@ -21,10 +21,8 @@ Each row has a **Title** (the key, don't rename it), **Text**, **Link** and **Im
 | Promise strip | `promise` | 4 short promises |
 | Category tiles | `tiles` | 5 big photo tiles (`tile.1` … `tile.5`) |
 | Wedding Edit | `wedding` | Sliding row of product cards |
-| Sanjh story | `story` | Photo + one line about the brand |
 | Bridal circle | `circle` | Round photos for bridesmaids |
 | Lookbook | `lookbook` | Large photo collage of products |
-| How it works | `steps` | 3 steps + button |
 | Reviews | `quote` | Customer reviews from CMS → Brides |
 | Bride photos | `insta` | #SanjhShringarBride photo row |
 | Instagram reels | `reels` | "See it move" reel covers from CMS → Reels (see `ADD-REELS.md`) |
