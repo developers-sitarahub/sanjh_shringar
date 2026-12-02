@@ -1938,6 +1938,25 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
 .opt__stock { margin-top: 10px; font-size: var(--fs-sm); color: var(--maroon); }
 .opt__stock a { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
 
+/* ---------- Sold out: easy to spot on cards and the product page ---------- */
+.tag--soldout { background: var(--maroon); color: #fff; }
+.card--soldout .card__img, .card--soldout .card__img2 { filter: grayscale(.35) opacity(.82); }
+.pdp--soldout .gallery__main img { filter: grayscale(.25); }
+.pdp--soldout .gallery__main .card__tags .tag--soldout { font-size: 12px; padding: 7px 14px; }
+.stock-pill { align-self: center; display: inline-block; padding: 5px 12px; border-radius: 999px; background: var(--maroon); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; }
+.pdp--soldout .buy__price strong { color: var(--muted); }
+.pdp--soldout [data-pdp-emi], .pdp--soldout #main-atc, .pdp--soldout #custom-box { display: none; }
+.pdp--soldout [data-pdp-sizes] { opacity: .5; pointer-events: none; }
+.stock-out { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 18px 20px; border: 1px solid var(--maroon); border-left-width: 4px; border-radius: 8px; background: var(--cream); }
+.stock-out[hidden] { display: none; }
+.stock-out__head { display: flex; align-items: center; gap: 8px; color: var(--maroon); }
+.stock-out__head strong { font-size: var(--fs-lg); letter-spacing: .04em; text-transform: uppercase; }
+.stock-out__head .icon { width: 20px; height: 20px; }
+.stock-out p { margin: 0; color: var(--ink); font-size: var(--fs-sm); line-height: 1.6; }
+.stock-out__actions { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+.stock-out__actions .btn { flex: 1; min-width: 0; white-space: normal; text-align: center; line-height: 1.35; }
+.stock-out__actions .buy__wish { flex: 0 0 auto; }
+
 /* ---------- Product detail panels (built from Wix per product) ---------- */
 .acc details > div p + p { margin-top: 8px; }
 .acc details > div strong { color: var(--maroon-ink); font-weight: 600; }

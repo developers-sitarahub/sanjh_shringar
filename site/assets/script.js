@@ -446,11 +446,13 @@
       var main = p.images[0] ? '<img class="card__img" src="' + esc(p.images[0]) + '" alt="' + esc(p.name) + '" loading="lazy">' : "";
       var hover = p.images[1] ? '<img class="card__img2" src="' + esc(p.images[1]) + '" alt="" loading="lazy">' : "";
       var quickLabel = LIVE && hasChoices(p) ? "Choose size" : "Quick add";
-      return '<article class="card">' +
+      var gone = !isAvailable(p);
+      if (gone) tag = '<span class="tag tag--soldout">Sold out</span>';
+      return '<article class="card' + (gone ? " card--soldout" : "") + '">' +
         '<div class="card__media">' + main + hover +
           '<div class="card__tags">' + tag + "</div>" +
           '<button class="card__wish" data-wish="' + esc(p.h) + '" aria-label="Save ' + esc(p.name) + ' to wishlist" aria-pressed="' + wished + '"><svg class="icon"><use href="#i-heart"/></svg></button>' +
-          '<button class="btn btn--primary card__quick" data-quick="' + esc(p.h) + '">' + quickLabel + "</button>" +
+          (gone ? "" : '<button class="btn btn--primary card__quick" data-quick="' + esc(p.h) + '">' + quickLabel + "</button>") +
         "</div>" +
         '<div class="card__body">' +
           '<h3 class="card__name"><a href="/product?p=' + encodeURIComponent(p.h) + '">' + esc(p.name) + "</a></h3>" +
@@ -1331,7 +1333,7 @@
       var soldOutAll = !isAvailable(p);
       function setAddState(v) {
         var out = soldOutAll || !!(v && !v.inStock);
-        var label = soldOutAll ? "Out of stock" : out ? "Sold out in this size" : "Add to bag";
+        var label = soldOutAll ? "Sold out" : out ? "Sold out in this size" : "Add to bag";
         [$("[data-pdp-add]"), $("[data-sticky-add]")].forEach(function (b) {
           if (!b) return;
           b.disabled = out; b.setAttribute("aria-disabled", String(out));
@@ -1339,14 +1341,26 @@
         });
         var l = $("[data-pdp-add-label]"); if (l) l.textContent = label;
         var sb = $("[data-sticky-add]"); if (sb) sb.textContent = label;
-        var note = $("[data-stock-note]");
-        if (note) {
-          note.hidden = !soldOutAll;
-          if (soldOutAll) note.innerHTML = 'This piece is sold out right now. <a href="' + WA + "?text=" +
-            encodeURIComponent("Hi Sanjh Shringar, is " + p.name + " available again, or as a custom order?") + '">Ask us about a restock or custom order</a>';
+      }
+      if (soldOutAll) {
+        // Whole piece sold out: say so on the photo, by the price and in one clear notice
+        $("[data-pdp-wrap]").classList.add("pdp--soldout");
+        $("[data-pdp-tags]").insertAdjacentHTML("afterbegin", '<span class="tag tag--soldout">Sold out</span>');
+        $("[data-pdp-price] strong").insertAdjacentHTML("afterend", '<span class="stock-pill">Sold out</span>');
+        $$("[data-pdp-sizes] input").forEach(function (r) { r.disabled = true; r.closest(".chip").classList.remove("chip--out"); });
+        var atc = $("#main-atc"), note = $("[data-stock-note]");
+        if (atc && note) {
+          note.className = "stock-out";
+          note.hidden = false;
+          note.innerHTML = '<div class="stock-out__head"><svg class="icon" aria-hidden="true"><use href="#i-bag"/></svg><strong>Sold out</strong></div>' +
+            "<p>Want it? We can restock it or make it for you.</p>" +
+            '<div class="stock-out__actions"><a class="btn btn--primary" href="' + WA + "?text=" +
+            encodeURIComponent("Hi Sanjh Shringar, is " + p.name + " available again, or as a custom order?") +
+            '"><svg class="icon" aria-hidden="true"><use href="#i-chat"/></svg> Ask for restock</a></div>';
+          atc.parentNode.insertBefore(note, atc);
+          var w = $("[data-pdp-wish]"); if (w) $(".stock-out__actions", note).appendChild(w);
         }
       }
-      if (soldOutAll) $$("[data-pdp-sizes] input").forEach(function (r) { r.disabled = true; r.closest(".chip").classList.add("chip--out"); });
       setAddState(null);
 
       function variantFor() {
