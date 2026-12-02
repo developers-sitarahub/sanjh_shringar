@@ -783,6 +783,7 @@
         b.addEventListener("click", function () { showAuthView(b.getAttribute("data-acct-switch")); });
       });
       function finishDirectAuth(res) {
+        if (res && res.handled) return;
         if (res && res.verify) { verifyToken = res.stateToken; showAuthView("verify"); return; }
         return W.getMe().then(function (me) {
           acctMe = me; markAccount(me);
@@ -805,6 +806,16 @@
       }
       bindAuthForm("[data-acct-email-login]", function (d) { return W.loginWithEmail(d.get("email"), d.get("password")); });
       bindAuthForm("[data-acct-signup]", function (d) { return W.registerWithEmail({ firstName: d.get("firstName"), lastName: d.get("lastName"), email: d.get("email"), password: d.get("password") }); });
+      bindAuthForm("[data-acct-forgot]", function (d) {
+        var email = String(d.get("email") || "").trim();
+        return W.sendPasswordReset(email).then(function () {
+          $("[data-acct-forgot-email]", out).textContent = email;
+          showAuthView("forgot-sent");
+          return { handled: true };
+        }, function (e) {
+          throw new Error(e && e.code === "-19999" ? "We couldn't find an account with that email." : "We couldn't send the reset email. Please try again.");
+        });
+      });
       bindAuthForm("[data-acct-verify]", function (d) { return W.verifyEmailCode(verifyToken, d.get("code")); });
       if (!LIVE || !W.finishLogin) { $("[data-acct-loading-text]").textContent = "Accounts are unavailable right now. Please try again later."; return; }
 

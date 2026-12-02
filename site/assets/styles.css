@@ -2026,6 +2026,8 @@ body.account-page:has(.acct-app[hidden]) .acct { min-height: 100svh; display: gr
 .acct-gate .acct-field input:hover { border-bottom-color: var(--ink); }
 .acct-gate .acct-field input:focus { outline: 0; background: transparent; border-bottom: 2px solid var(--maroon); padding-bottom: 5px; }
 .acct-gate .acct-form .btn { margin-top: 10px; min-height: 46px; }
+.acct-gate__forgot { justify-self: start; margin-top: -8px; border: 0; background: none; padding: 0; font: inherit; font-size: var(--fs-sm); color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.acct-gate__forgot:hover { color: var(--maroon); }
 .acct-social { display: flex; justify-content: center; gap: 14px; }
 .acct-social__btn { width: 44px; height: 44px; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); border-radius: 50%; background: var(--white); cursor: pointer; transition: border-color var(--dur-fast) var(--ease), background var(--dur-fast) var(--ease); }
 .acct-social__btn:hover { border-color: var(--muted); background: var(--ivory); }

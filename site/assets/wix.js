@@ -815,6 +815,11 @@
     return req("/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: String(code || "").trim() } })
       .then(handleIamState);
   }
+  // Wix emails a reset link; its page sets the new password, then returns to /account.
+  function sendPasswordReset(email) {
+    return req("/_api/iam/recovery/v1/send-email", { body: { email: String(email || "").trim(),
+      redirect: { url: location.origin + "/account", clientId: CLIENT_ID } } });
+  }
   // Sign out of the site and of the Wix login session, then return to `back`.
   function logout(back) {
     var done = function (url) {
@@ -876,7 +881,7 @@
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
-    isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
+    isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();
