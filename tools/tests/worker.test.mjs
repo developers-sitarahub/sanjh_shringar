@@ -156,8 +156,8 @@ pg = await get("/account", noWix);
 say(tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("noindex"), "account pages stay out of search");
 
 w = wixStub([PRODUCT, Object.assign({}, PRODUCT, { slug: "a&b", name: "A & B" })]);
-pg = await get("/sitemap.xml", w.f);
+pg = await get("/sitemaps/site.xml", w.f);
 say(pg.status === 200 && pg.type.startsWith("application/xml") && pg.html.includes("<loc>" + PURL + "</loc><lastmod>2026-12-02</lastmod>")
   && pg.html.includes("<loc>https://www.sanjhshringar.com/shop?c=bridal</loc>") && pg.html.includes("<loc>https://www.sanjhshringar.com/about</loc>")
-  && pg.html.includes("product?p=a%26b") && pg.html.includes("<image:title>A &amp; B</image:title>"), "/sitemap.xml lists pages, collections and every product");
+  && pg.html.includes("product?p=a%26b") && pg.html.includes("<image:title>A &amp; B</image:title>"), "/sitemaps/site.xml lists pages, collections and every product");
 if (failed) process.exitCode = 1;

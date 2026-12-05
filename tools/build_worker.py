@@ -8,7 +8,8 @@ storefront clean URLs on Wix-managed headless hosting.
                           (Instagram blocks other sites from showing it directly; nothing is stored)
     POST /api/google-login -> "Log in with Google" through the shop's own Google app (so Google says
                           "Sanjh Shringar", not "Wix.com"); see googleLogin() below
-    /sitemap.xml       -> every page, collection and visible product, read live from Wix Stores
+    /sitemaps/site.xml -> every page, collection and visible product, read live from Wix Stores
+                          (Wix answers /sitemap.xml itself, so that address never reaches this worker)
     anything unknown   -> a small 404 page
 
 SEO: /product?p=<slug> and /shop?c=<collection> get their own title, description, canonical
@@ -157,7 +158,8 @@ export default {
     if (path === "/api/google-login") return googleLogin(request, env, fetchImpl);
     const reel = path.match(REEL);
     if (reel) return reelCover(reel[1], fetchImpl);
-    if (path === "/sitemap.xml") return sitemap(fetchImpl);
+    // Wix keeps /sitemap.xml (and any "...-sitemap.xml") for itself, so the store's sitemap lives here
+    if (path === "/sitemaps/site.xml" || path === "/sitemap.xml") return sitemap(fetchImpl);
     const name = path === "/" ? "index" : path.slice(1);
     if (Object.prototype.hasOwnProperty.call(PAGES, name)) {
       const page = (name === "product" || name === "shop") ? await withSeo(name, url, PAGES[name], fetchImpl) : { html: PAGES[name], status: 200 };
@@ -173,7 +175,7 @@ SEO_JS = r"""/* ---------- SEO ----------
    Product and collection pages get their own title, description, canonical address, share picture and
    Google product data, written here from Wix Stores each time the page is asked for (kept 5 minutes).
    A product added or edited in the Wix dashboard is covered as soon as it's visible: nothing to fill in.
-   /sitemap.xml lists every page and every visible product the same way. */
+   /sitemaps/site.xml lists every page and every visible product the same way. */
 const SITE = __SITE__;
 const BRAND = "Sanjh Shringar";
 const LOGO = SITE + "/assets/logo.png";
