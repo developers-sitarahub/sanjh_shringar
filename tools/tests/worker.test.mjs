@@ -7,16 +7,18 @@ const here = dirname(fileURLToPath(import.meta.url));
 const worker = (await import(pathToFileURL(resolve(here, "../../server/entry.mjs")).href)).default;
 const title = (html) => (html.match(/<title>([^<]*)/) || [])[1] || "";
 let failed = 0;
+// Stands in for Wix: every product lookup says "not found" (the SEO tests below give real answers)
+const noWix = async (u) => new Response(JSON.stringify(u.endsWith("/oauth2/token") ? { access_token: "VIS", expires_in: 14400 } : {}), { status: u.endsWith("/oauth2/token") ? 200 : 404 });
 const check = async (path, status, titlePart, msg) => {
-  const res = await worker.fetch(new Request("https://example.test" + path));
+  const res = await worker.fetch(new Request("https://example.test" + path), {}, {}, noWix);
   const ok = res.status === status && title(await res.text()).includes(titlePart);
   console.log((ok ? "ok  - " : "FAIL: ") + msg);
   if (!ok) failed++;
 };
 await check("/shop", 200, "Shop", "/shop serves the shop page");
-await check("/shop?c=under-3k", 200, "Shop", "query strings are kept on /shop");
+await check("/shop?c=no-such-collection", 200, "Shop", "query strings are kept on /shop");
 await check("/shop/", 200, "Shop", "trailing slash is tolerated");
-await check("/product?p=maroon-floral-lehenga", 200, "Product", "/product serves the product page");
+await check("/product", 200, "Product", "/product serves the product page");
 await check("/about", 200, "Our Story", "/about serves Our Story");
 await check("/contact", 200, "Contact", "/contact serves Contact");
 await check("/policies", 200, "Shipping", "/policies serves Policies");
@@ -78,4 +80,84 @@ g = await gl({ accessToken: "t" }, KEY, good, []);
 const made = g.calls.find((c) => c.u.endsWith("/members/v1/members"));
 ok = g.res.status === 200 && made && JSON.parse(made.o.body).member.contact.firstName === "Asha";
 console.log((ok ? "ok  - " : "FAIL: ") + "google-login creates a member for a new customer"); if (!ok) failed++;
+
+// ---------- SEO: per-product tags written from Wix Stores (Wix is stubbed) ----------
+const say = (cond, msg) => { console.log((cond ? "ok  - " : "FAIL: ") + msg); if (!cond) failed++; };
+const tag = (html, re) => (html.match(re) || [])[1];
+const ldOf = (html) => [...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
+const PRODUCT = {
+  id: "p1", slug: "black-embroidery-cocktail-fit", name: "Black Embroidery Cocktail Fit", visible: true, currency: "INR",
+  updatedDate: "2026-12-02T07:15:35.935Z",
+  plainDescription: "<p>Black, embroidered &amp; effortlessly glamorous: the cocktail-night look.</p><p><span style=\"font-weight: 700\">Care</span><br>Dry clean only.</p>",
+  actualPriceRange: { minValue: { amount: "13995.00" } }, inventory: { availabilityStatus: "IN_STOCK" }, brand: { name: "Sanjh Shringar" },
+  media: { main: { id: "a36d79_main~mv2.png" }, itemsInfo: { items: [{ id: "a36d79_main~mv2.png" }, { id: "a36d79_back~mv2.jpg" }] } },
+};
+const wixStub = (products, opts = {}) => {
+  const calls = [];
+  const f = async (u, o = {}) => {
+    calls.push(u);
+    const j = (d, st = 200) => new Response(JSON.stringify(d), { status: st, headers: { "Content-Type": "application/json" } });
+    if (u.endsWith("/oauth2/token")) return j({ access_token: "VIS", expires_in: 14400 });
+    if (opts.down) return j({}, 500);
+    const slug = (u.match(/\/products\/slug\/([^?]+)/) || [])[1];
+    if (slug) { const p = products.find((x) => x.slug === decodeURIComponent(slug)); return p ? j({ product: p }) : j({}, 404); }
+    if (u.endsWith("/products/search")) return j({ products, pagingMetadata: { hasNext: false } });
+    return j({}, 404);
+  };
+  return { f, calls };
+};
+const get = async (path, f) => { const r = await worker.fetch(new Request("https://example.test" + path), {}, {}, f); return { status: r.status, type: r.headers.get("content-type"), html: await r.text() }; };
+
+let w = wixStub([PRODUCT]);
+let pg = await get("/product?p=black-embroidery-cocktail-fit", w.f);
+const PURL = "https://www.sanjhshringar.com/product?p=black-embroidery-cocktail-fit";
+say(pg.status === 200 && title(pg.html) === "Black Embroidery Cocktail Fit | Sanjh Shringar", "a product page gets the product's own title");
+const desc = tag(pg.html, /<meta name="description" content="([^"]*)"/) || "";
+say(desc.startsWith("Black, embroidered &amp; effortlessly glamorous") && desc.includes("₹13,995, made to your measurements") && !desc.includes("Dry clean") && desc.length <= 175,
+  "its description comes from the product's intro, with the price (not the Care notes)");
+say(tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("index, follow"), "a live product is indexable");
+say(tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === PURL && tag(pg.html, /<meta property="og:url" content="([^"]*)"/) === PURL, "canonical and share address are the product's clean address");
+say(tag(pg.html, /<meta property="og:image" content="([^"]*)"/) === "https://static.wixstatic.com/media/a36d79_main~mv2.png/v1/fill/w_1200,h_1600,al_t,q_85/a36d79_main~mv2.jpg", "the share picture is the product's main photo");
+let ld = ldOf(pg.html)[0];
+const prod = ld && ld["@graph"].find((x) => x["@type"] === "Product");
+say(prod && prod.offers.price === "13995.00" && prod.offers.priceCurrency === "INR" && prod.offers.availability === "https://schema.org/InStock" && prod.image.length === 2 && prod.brand.name === "Sanjh Shringar",
+  "Google product data has price, stock, photos and brand");
+say(ld["@graph"].some((x) => x["@type"] === "BreadcrumbList"), "Google gets the breadcrumb trail");
+say((pg.html.match(/<title>/g) || []).length === 1 && !pg.html.includes("{{"), "the page keeps exactly one title and no template gaps");
+const before = w.calls.length;
+await get("/product?p=black-embroidery-cocktail-fit", w.f);
+say(w.calls.length === before, "the product's tags are reused for a few minutes (Wix isn't asked again)");
+
+w = wixStub([Object.assign({}, PRODUCT, { slug: "sold-out-one", inventory: { availabilityStatus: "OUT_OF_STOCK" }, name: "Price $& <Test>" })]);
+pg = await get("/product?p=sold-out-one", w.f);
+ld = ldOf(pg.html)[0];
+say(pg.status === 200 && ld["@graph"][0].offers.availability === "https://schema.org/OutOfStock", "a sold-out product says OutOfStock");
+say(title(pg.html) === "Price $&amp; &lt;Test&gt; | Sanjh Shringar" && !/<Test>/.test(pg.html.split("</head>")[0].replace(/<script[\s\S]*?<\/script>/g, "")), "product names are escaped in the page head");
+
+pg = await get("/product?p=deleted-piece", wixStub([PRODUCT]).f);
+say(pg.status === 404 && tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("noindex"), "a removed product answers 404 and noindex");
+pg = await get("/product?p=hidden-one", wixStub([Object.assign({}, PRODUCT, { slug: "hidden-one", visible: false })]).f);
+say(pg.status === 404, "a hidden product answers 404");
+pg = await get("/product?p=wix-is-down", wixStub([], { down: true }).f);
+say(pg.status === 200 && tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("index") && tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === "https://www.sanjhshringar.com/product?p=wix-is-down",
+  "if Wix doesn't answer, the product stays indexable at its own address");
+pg = await get("/product", wixStub([PRODUCT]).f);
+say(tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("noindex"), "/product with no product stays noindex");
+
+pg = await get("/shop?c=bridal", noWix);
+say(title(pg.html) === "Bridal Lehengas, Made to Measure | Sanjh Shringar" && tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === "https://www.sanjhshringar.com/shop?c=bridal", "collection pages get a search title and their own canonical");
+pg = await get("/shop?c=under-3k", noWix);
+say(title(pg.html) === "Lehengas Under ₹3,000 | Sanjh Shringar" && (tag(pg.html, /<meta name="description" content="([^"]*)"/) || "").startsWith("Embroidered lehengas"), "collection descriptions come from the collection's intro");
+pg = await get("/shop", noWix);
+say(tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === "https://www.sanjhshringar.com/shop", "plain /shop keeps its own canonical");
+pg = await get("/", noWix);
+say(ldOf(pg.html).some((d) => JSON.stringify(d).includes('"Organization"')) && tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === "https://www.sanjhshringar.com/", "the homepage names the shop for Google");
+pg = await get("/account", noWix);
+say(tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("noindex"), "account pages stay out of search");
+
+w = wixStub([PRODUCT, Object.assign({}, PRODUCT, { slug: "a&b", name: "A & B" })]);
+pg = await get("/sitemap.xml", w.f);
+say(pg.status === 200 && pg.type.startsWith("application/xml") && pg.html.includes("<loc>" + PURL + "</loc><lastmod>2026-12-02</lastmod>")
+  && pg.html.includes("<loc>https://www.sanjhshringar.com/shop?c=bridal</loc>") && pg.html.includes("<loc>https://www.sanjhshringar.com/about</loc>")
+  && pg.html.includes("product?p=a%26b") && pg.html.includes("<image:title>A &amp; B</image:title>"), "/sitemap.xml lists pages, collections and every product");
 if (failed) process.exitCode = 1;

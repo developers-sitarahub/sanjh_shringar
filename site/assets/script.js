@@ -111,7 +111,8 @@
     $("[data-shop-eyebrow]").textContent = meta.eyebrow;
     $("[data-shop-intro]").textContent = meta.intro;
     $("[data-shop-crumb]").textContent = meta.title;
-    document.title = meta.title + " | Sanjh Shringar";
+    // The server already gives collection pages a search title (tools/build_worker.py); keep it
+    if (/^Shop \|/.test(document.title)) document.title = meta.title + " | Sanjh Shringar";
   }
 
   /* ---------- Loading skeletons ---------- */

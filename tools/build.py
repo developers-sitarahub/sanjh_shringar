@@ -5,16 +5,61 @@ Each page in src/pages starts with a header block:
     TITLE: ...
     DESC: ...
     BODY: body-class
+    ROBOTS: noindex, follow        (optional; default lets search engines index the page)
     ---
+The page's canonical address is SITE_URL + its clean path (/, /shop, /about ...).
+Product and collection pages get their own title, description, canonical and
+structured data from the server (tools/build_worker.py), per product.
 """
+import html
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC, OUT = ROOT / "src", ROOT / "site"
 
+SITE_URL = "https://www.sanjhshringar.com"   # the live domain; every canonical address and sitemap entry uses it
+BRAND = "Sanjh Shringar"
+LOGO = SITE_URL + "/assets/logo.png"
+INDEX = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+
 
 def part(name: str) -> str:
     return (SRC / "partials" / name).read_text(encoding="utf-8")
+
+
+def jsonld(data) -> str:
+    """A JSON-LD <script> block, safe to put inside HTML."""
+    body = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
+    return f'  <script type="application/ld+json">{body}</script>\n'
+
+
+def home_jsonld() -> str:
+    """Who the shop is, for Google's knowledge panel."""
+    return jsonld({
+        "@context": "https://schema.org",
+        "@graph": [
+            {"@type": "Organization", "@id": SITE_URL + "/#org", "name": BRAND, "url": SITE_URL + "/", "logo": LOGO},
+            {"@type": "WebSite", "@id": SITE_URL + "/#site", "name": BRAND, "url": SITE_URL + "/",
+             "inLanguage": "en-IN", "publisher": {"@id": SITE_URL + "/#org"}},
+        ],
+    })
+
+
+def head_for(head: str, name: str, meta: dict) -> str:
+    path = "/" if name == "index" else "/" + name
+    values = {
+        "TITLE": html.escape(meta["TITLE"]),
+        "DESC": html.escape(meta["DESC"]),
+        "BODYCLASS": meta.get("BODY", ""),
+        "ROBOTS": meta.get("ROBOTS", INDEX),
+        "CANONICAL": SITE_URL + path,
+        "OGIMAGE": LOGO,
+        "JSONLD": home_jsonld() if name == "index" else "",
+    }
+    for key, value in values.items():
+        head = head.replace("{{" + key + "}}", value)
+    return head
 
 
 def build() -> None:
@@ -23,11 +68,8 @@ def build() -> None:
         raw = page.read_text(encoding="utf-8")
         meta_block, body = raw.split("\n---\n", 1)
         meta = dict(line.split(": ", 1) for line in meta_block.strip().splitlines())
-        html = (
-            head.replace("{{TITLE}}", meta["TITLE"]).replace("{{DESC}}", meta["DESC"]).replace("{{BODYCLASS}}", meta.get("BODY", ""))
-            + "\n" + sprite + header + '\n<main id="main">\n' + body + footer
-        )
-        (OUT / page.name).write_text(html, encoding="utf-8")
+        html_out = head_for(head, page.stem, meta) + "\n" + sprite + header + '\n<main id="main">\n' + body + footer
+        (OUT / page.name).write_text(html_out, encoding="utf-8")
         print("built", page.name)
 
 

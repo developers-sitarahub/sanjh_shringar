@@ -8,7 +8,12 @@ storefront clean URLs on Wix-managed headless hosting.
                           (Instagram blocks other sites from showing it directly; nothing is stored)
     POST /api/google-login -> "Log in with Google" through the shop's own Google app (so Google says
                           "Sanjh Shringar", not "Wix.com"); see googleLogin() below
+    /sitemap.xml       -> every page, collection and visible product, read live from Wix Stores
     anything unknown   -> a small 404 page
+
+SEO: /product?p=<slug> and /shop?c=<collection> get their own title, description, canonical
+address, share picture and Google product data, written here from Wix Stores when the page is
+asked for. A product added in the Wix dashboard is covered as soon as it's visible.
 
 Wix serves files that exist (assets/, *.html) before the worker runs, so old
 .html links keep working. The page HTML is embedded here because fetching the
@@ -17,11 +22,27 @@ static file from inside the worker returns an empty body on Wix.
 Usage:  python tools/build_worker.py      (also run by tools/build.py)
 """
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE, OUT = ROOT / "site", ROOT / "server"
 PAGES = ["shop", "product", "about", "contact", "policies", "order", "account"]
+SITE_URL = "https://www.sanjhshringar.com"   # same as tools/build.py
+SEO_TAIL = " Made to your measurements, with free video-call styling."
+
+# Search titles for the collection pages (/shop?c=...), written with the words people search for.
+# A collection without an entry here still gets "<its name> | Sanjh Shringar" automatically.
+COLLECTION_TITLES = {
+    "bridal": "Bridal Lehengas, Made to Measure",
+    "bridesmaids": "Bridesmaid Lehengas & Outfits",
+    "modest": "Modest Lehengas with Capes, Jackets & Sleeves",
+    "lehengas": "Designer Lehengas for Weddings & Festivals",
+    "sarees": "Pre-Draped Sarees, Ready in Minutes",
+    "indo-western": "Indo-Western Outfits for Sangeet & Reception",
+    "blouses": "Designer Blouses, Made to Measure",
+    "under-3k": "Lehengas Under ₹3,000",
+}
 
 NOT_FOUND = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Page not found | Sanjh Shringar</title><meta name="robots" content="noindex"><link rel="icon" href="/assets/favicon.png">
@@ -128,6 +149,7 @@ async function googleLogin(request, env, fetchImpl) {
   }
 }
 
+__SEO__
 export default {
   async fetch(request, env, ctx, fetchImpl = fetch) {
     const url = new URL(request.url);
@@ -135,9 +157,11 @@ export default {
     if (path === "/api/google-login") return googleLogin(request, env, fetchImpl);
     const reel = path.match(REEL);
     if (reel) return reelCover(reel[1], fetchImpl);
+    if (path === "/sitemap.xml") return sitemap(fetchImpl);
     const name = path === "/" ? "index" : path.slice(1);
     if (Object.prototype.hasOwnProperty.call(PAGES, name)) {
-      return new Response(request.method === "HEAD" ? null : PAGES[name], { status: 200, headers: HEADERS });
+      const page = (name === "product" || name === "shop") ? await withSeo(name, url, PAGES[name], fetchImpl) : { html: PAGES[name], status: 200 };
+      return new Response(request.method === "HEAD" ? null : page.html, { status: page.status, headers: HEADERS });
     }
     return new Response(request.method === "HEAD" ? null : NOT_FOUND, { status: 404, headers: HEADERS });
   }
@@ -145,9 +169,226 @@ export default {
 """
 
 
+SEO_JS = r"""/* ---------- SEO ----------
+   Product and collection pages get their own title, description, canonical address, share picture and
+   Google product data, written here from Wix Stores each time the page is asked for (kept 5 minutes).
+   A product added or edited in the Wix dashboard is covered as soon as it's visible: nothing to fill in.
+   /sitemap.xml lists every page and every visible product the same way. */
+const SITE = __SITE__;
+const BRAND = "Sanjh Shringar";
+const LOGO = SITE + "/assets/logo.png";
+const COLLECTIONS = __COLLECTIONS__;
+const SITEMAP_PAGES = ["/", "/shop", "/about", "/contact", "/policies"];
+const INDEX = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
+const SEO_BLOCK = /<!--seo:[\s\S]*?<!--\/seo-->/;
+const WIX_WAIT_MS = 3000;   // longer than this and the page is sent without product tags
+
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const ldScript = (d) => '  <script type="application/ld+json">' + JSON.stringify(d).replace(/</g, "\\u003c") + "</script>\n";
+const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+function plain(html) {
+  return String(html || "").replace(/<br\s*\/?>|<\/(p|li|div|h[1-6])>/gi, " ").replace(/<[^>]*>/g, "")
+    .replace(/&(#\d+|\w+);/g, (m, e) => e[0] === "#" ? String.fromCharCode(+e.slice(1)) : (ENTITIES[e] || m))
+    .replace(/\s+/g, " ").trim();
+}
+// The description's opening paragraphs, before its first bold heading ("Customisation", "Care"...)
+function intro(html) {
+  const out = [];
+  for (const para of String(html || "").split(/<\/p>/i)) {
+    if (/<(strong|b|h[1-6])[\s>]|font-weight:\s*(bold|[6-9]00)/i.test(para)) break;
+    const t = plain(para);
+    if (t) out.push(t);
+  }
+  return out.join(" ");
+}
+function cut(s, max) {
+  if (s.length <= max) return s;
+  const head = s.slice(0, max - 1);
+  return head.slice(0, head.lastIndexOf(" ") > max / 2 ? head.lastIndexOf(" ") : head.length).replace(/[\s,;:.–-]+$/, "") + "…";
+}
+function money(n, cur) {
+  const s = String(Math.round(n));
+  if (cur && cur !== "INR") return cur + " " + s;
+  const last = s.slice(-3), rest = s.slice(0, -3);   // Indian grouping: 1,23,456
+  return "₹" + (rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ",") + "," + last : last);
+}
+function photo(m, w, h) {
+  const id = m && (m.id || (m.image && m.image.id));
+  if (!id || !/^[\w~.-]+$/.test(id)) return "";
+  return "https://static.wixstatic.com/media/" + id + "/v1/fill/w_" + w + ",h_" + h + ",al_t,q_85/" + id.replace(/\.[a-z0-9]+$/i, "") + ".jpg";
+}
+const crumbs = (list) => list.map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item }));
+
+// Wix Stores, read with a visitor token (the same public access the shop pages use)
+let visitor = null;
+async function storeApi(fetchImpl, path, body) {
+  if (!visitor || visitor.until < Date.now()) {
+    const d = await wixJson(fetchImpl, "/oauth2/token", { clientId: WIX_CLIENT_ID, grantType: "anonymous" });
+    visitor = { token: d.access_token, until: Date.now() + Math.max(60, (d.expires_in || 14400) - 300) * 1000 };
+  }
+  const res = await fetchImpl(WIX + path, body
+    ? { method: "POST", headers: { Authorization: visitor.token, "Content-Type": "application/json" }, body: JSON.stringify(body) }
+    : { headers: { Authorization: visitor.token } });
+  if (res.status === 401) visitor = null;
+  if (!res.ok) { const err = new Error(path + " " + res.status); err.status = res.status; throw err; }
+  return res.json();
+}
+const seoCache = new Map();
+async function remember(key, load) {
+  const hit = seoCache.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("Wix took too long")), WIX_WAIT_MS); });
+  try {
+    const value = await Promise.race([load(), late]);
+    if (seoCache.size > 500) seoCache.clear();
+    seoCache.set(key, { value, until: Date.now() + 5 * 60 * 1000 });
+    return value;
+  } finally { clearTimeout(timer); }
+}
+
+function productTags(p) {
+  const name = String(p.name || "").trim();
+  const url = SITE + "/product?p=" + encodeURIComponent(p.slug);
+  const range = p.actualPriceRange && p.actualPriceRange.minValue;
+  const price = Number(range && range.amount) || 0;
+  const cur = p.currency || "INR";
+  const soldOut = !!(p.inventory && p.inventory.availabilityStatus === "OUT_OF_STOCK");
+  const about = intro(p.plainDescription) || plain(p.plainDescription);
+  const tail = (price ? money(price, cur) + ", made" : "Made") + " to your measurements, with free video-call styling.";
+  const lead = about || name + " by " + BRAND + ".";
+  const desc = cut(lead, Math.max(60, 158 - tail.length)) + " " + tail;
+  const seen = {};
+  const images = [p.media && p.media.main].concat((p.media && p.media.itemsInfo && p.media.itemsInfo.items) || [])
+    .map((m) => photo(m, 1200, 1600)).filter((u) => u && !seen[u] && (seen[u] = 1)).slice(0, 6);
+  const product = { "@type": "Product", "@id": url + "#product", name, url, description: cut(about || desc, 1000),
+    brand: { "@type": "Brand", name: (p.brand && p.brand.name) || BRAND } };
+  if (images.length) product.image = images;
+  if (price) product.offers = { "@type": "Offer", url, price: price.toFixed(2), priceCurrency: cur,
+    availability: "https://schema.org/" + (soldOut ? "OutOfStock" : "InStock"), itemCondition: "https://schema.org/NewCondition",
+    seller: { "@type": "Organization", name: BRAND } };
+  const meta = price ? ['<meta property="product:price:amount" content="' + price.toFixed(2) + '">',
+    '<meta property="product:price:currency" content="' + esc(cur) + '">',
+    '<meta property="product:availability" content="' + (soldOut ? "out of stock" : "in stock") + '">'] : [];
+  return { title: name + " | " + BRAND, desc, url, image: images[0] || LOGO, imageAlt: name, type: "product", meta,
+    ld: { "@context": "https://schema.org", "@graph": [product,
+      { "@type": "BreadcrumbList", itemListElement: crumbs([["Home", SITE + "/"], ["Shop", SITE + "/shop"], [name, url]]) }] } };
+}
+
+function productSeo(slug, fetchImpl) {
+  const fields = ["CURRENCY", "PLAIN_DESCRIPTION", "MEDIA_ITEMS_INFO"].map((f) => "fields=" + f).join("&");
+  return remember("product:" + slug, () => storeApi(fetchImpl, "/stores/v3/products/slug/" + encodeURIComponent(slug) + "?" + fields)
+    .then((d) => (d && d.product && d.product.visible !== false ? productTags(d.product) : null),
+          (e) => { if (e.status === 404) return null; throw e; }));
+}
+
+function collectionTags(key) {
+  const c = Object.prototype.hasOwnProperty.call(COLLECTIONS, key) ? COLLECTIONS[key] : null;
+  if (!c) return null;
+  const url = SITE + "/shop?c=" + encodeURIComponent(key);
+  return { title: c.title, desc: c.desc, url, image: LOGO, imageAlt: BRAND, type: "website",
+    ld: { "@context": "https://schema.org", "@type": "BreadcrumbList",
+      itemListElement: crumbs([["Home", SITE + "/"], ["Shop", SITE + "/shop"], [c.name, url]]) } };
+}
+
+function headBlock(t) {
+  const lines = [
+    "<title>" + esc(t.title) + "</title>",
+    '<meta name="description" content="' + esc(t.desc) + '">',
+    '<meta name="robots" content="' + (t.robots || INDEX) + '">',
+    '<link rel="canonical" href="' + esc(t.url) + '">',
+    '<meta property="og:type" content="' + t.type + '">',
+    '<meta property="og:site_name" content="' + BRAND + '">',
+    '<meta property="og:locale" content="en_IN">',
+    '<meta property="og:url" content="' + esc(t.url) + '">',
+    '<meta property="og:title" content="' + esc(t.title) + '">',
+    '<meta property="og:description" content="' + esc(t.desc) + '">',
+    '<meta property="og:image" content="' + esc(t.image) + '">',
+    '<meta property="og:image:alt" content="' + esc(t.imageAlt) + '">',
+    '<meta name="twitter:card" content="summary_large_image">',
+    '<meta name="twitter:title" content="' + esc(t.title) + '">',
+    '<meta name="twitter:description" content="' + esc(t.desc) + '">',
+    '<meta name="twitter:image" content="' + esc(t.image) + '">',
+  ].concat(t.meta || []);
+  return "<!--seo: written per page by the server-->\n" + lines.map((l) => "  " + l + "\n").join("") + (t.ld ? ldScript(t.ld) : "") + "  <!--/seo-->";
+}
+const fill = (html, t) => html.replace(SEO_BLOCK, () => headBlock(t));
+
+async function withSeo(name, url, html, fetchImpl) {
+  if (name === "shop") {
+    const t = collectionTags(url.searchParams.get("c") || "");
+    return { html: t ? fill(html, t) : html, status: 200 };
+  }
+  const slug = (url.searchParams.get("p") || "").trim();
+  if (!slug || slug.length > 200) return { html, status: 200 };   // bare /product stays "noindex"
+  try {
+    const t = await productSeo(slug, fetchImpl);
+    // A removed or hidden product: the page says "not found", and search engines drop the address
+    return t ? { html: fill(html, t), status: 200 } : { html, status: 404 };
+  } catch (e) {
+    // Wix didn't answer in time: keep the product's address indexable with the plain tags
+    console.error("product seo failed:", e && e.message);
+    const canonical = SITE + "/product?p=" + encodeURIComponent(slug);
+    return { status: 200, html: html.replace(/<meta name="robots" content="[^"]*">/, () => '<meta name="robots" content="' + INDEX + '">')
+      .replace(/(<link rel="canonical" href=")[^"]*(">)/, (m, a, b) => a + esc(canonical) + b)
+      .replace(/(<meta property="og:url" content=")[^"]*(">)/, (m, a, b) => a + esc(canonical) + b) };
+  }
+}
+
+async function sitemap(fetchImpl) {
+  let products;
+  try {
+    products = await remember("sitemap", async () => {
+      const out = [];
+      let cursor = null;
+      for (let page = 0; page < 50; page++) {
+        const search = cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 }, filter: { visible: true } };
+        const r = await storeApi(fetchImpl, "/stores/v3/products/search", { search });
+        (r.products || []).forEach((p) => out.push({ slug: p.slug, updated: p.updatedDate, name: p.name, image: photo(p.media && p.media.main, 1200, 1600) }));
+        const meta = r.pagingMetadata || {};
+        cursor = meta.cursors && meta.cursors.next;
+        if (!cursor || meta.hasNext === false) break;
+      }
+      return out;
+    });
+  } catch (e) {
+    console.error("sitemap failed:", e && e.message);
+    return new Response("Sitemap is briefly unavailable.", { status: 503, headers: { "Retry-After": "600", "Cache-Control": "no-store" } });
+  }
+  const entry = (loc, lastmod, img, title) => "  <url><loc>" + esc(loc) + "</loc>" + (lastmod ? "<lastmod>" + esc(String(lastmod).slice(0, 10)) + "</lastmod>" : "")
+    + (img ? "<image:image><image:loc>" + esc(img) + "</image:loc><image:title>" + esc(title) + "</image:title></image:image>" : "") + "</url>\n";
+  const xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
+    + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
+    + SITEMAP_PAGES.map((p) => entry(SITE + p)).join("")
+    + Object.keys(COLLECTIONS).map((k) => entry(SITE + "/shop?c=" + encodeURIComponent(k))).join("")
+    + products.filter((p) => p.slug).map((p) => entry(SITE + "/product?p=" + encodeURIComponent(p.slug), p.updated, p.image, p.name)).join("")
+    + "</urlset>\n";
+  return new Response(xml, { status: 200, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+}
+"""
+
+
+def collections() -> dict:
+    """Each site collection's search title and description, from window.SS_COLLECTIONS in assets/products.js."""
+    text = (SITE / "assets" / "products.js").read_text(encoding="utf-8")
+    block = re.search(r"window\.SS_COLLECTIONS\s*=\s*(\{.*?\n\});", text, re.S).group(1)
+    data = json.loads(re.sub(r'([{,]\s*)([A-Za-z_]\w*)\s*:', r'\1"\2":', block))
+    out = {}
+    for key, c in data.items():
+        if key == "all":
+            continue  # that's plain /shop, which has its own title
+        out[key] = {"name": c["title"], "title": COLLECTION_TITLES.get(key, c["title"]) + " | Sanjh Shringar",
+                    "desc": c.get("intro", "").strip() + SEO_TAIL}
+    return out
+
+
 def build() -> None:
     pages = {name: (SITE / f"{name}.html").read_text(encoding="utf-8") for name in PAGES + ["index"]}
-    js = TEMPLATE.replace("__PAGES__", json.dumps(pages, ensure_ascii=False)).replace("__NOT_FOUND__", json.dumps(NOT_FOUND))
+    for name in ("product", "shop"):
+        assert "<!--seo:" in pages[name] and "<!--/seo-->" in pages[name], f"site/{name}.html has no SEO block to fill"
+    seo = SEO_JS.replace("__SITE__", json.dumps(SITE_URL)).replace("__COLLECTIONS__", json.dumps(collections(), ensure_ascii=False))
+    js = (TEMPLATE.replace("__SEO__", seo).replace("__PAGES__", json.dumps(pages, ensure_ascii=False))
+          .replace("__NOT_FOUND__", json.dumps(NOT_FOUND)))
     OUT.mkdir(exist_ok=True)
     (OUT / "entry.mjs").write_text(js, encoding="utf-8", newline="\n")
     print("built server/entry.mjs", f"({len(js) // 1024} KB)")
