@@ -1276,7 +1276,8 @@
       if (empty) empty.hidden = true;
       if (wrap) wrap.hidden = false;
       if (stickyWrap) stickyWrap.hidden = false;
-      document.title = p.name + " | Sanjh Shringar";
+      // The server already wrote the product's (or colour's) title; only fill it in if it didn't
+      if (/^Product \|/.test(document.title)) document.title = p.name + " | Sanjh Shringar";
       var colKey = p.cols[0] || "all";
       $("[data-pdp-col]").textContent = (COLS[colKey] || COLS.all).title;
       $("[data-pdp-col]").href = "/shop" + (colKey === "all" ? "" : "?c=" + colKey);
@@ -1296,21 +1297,26 @@
       showPrice(p.price, p.was);
 
       // Gallery
-      var cur = 0, imgs = p.images.length ? p.images : [""];
+      var cur = 0, allImgs = p.images.length ? p.images : [""], imgs = allImgs;
       var mainImg = $("[data-pdp-main]");
       function show(i) {
         cur = (i + imgs.length) % imgs.length;
         mainImg.src = imgs[cur]; mainImg.alt = p.name + ", image " + (cur + 1) + " of " + imgs.length;
-        $$(".gallery__thumb").forEach(function (t, k) { t.setAttribute("aria-current", String(k === cur)); });
+        $$("[data-pdp-thumbs] .gallery__thumb").forEach(function (t, k) { t.setAttribute("aria-current", String(k === cur)); });
       }
-      $("[data-pdp-thumbs]").innerHTML = imgs.map(function (src, i) { return '<button class="gallery__thumb" data-i="' + i + '" aria-label="Show image ' + (i + 1) + '"><img src="' + esc(src) + '" alt=""></button>'; }).join("");
-      if (imgs.length < 2) $$(".gallery__nav, .gallery__thumbs").forEach(function (el) { el.hidden = true; });
-      $$(".gallery__thumb").forEach(function (t) { t.addEventListener("click", function () { show(+t.getAttribute("data-i")); }); });
+      // (Re)build the gallery: all photos, or only the chosen colour's photos
+      function setGallery(list) {
+        imgs = list.length ? list : allImgs;
+        $("[data-pdp-thumbs]").innerHTML = imgs.map(function (src, i) { return '<button class="gallery__thumb" data-i="' + i + '" aria-label="Show image ' + (i + 1) + '"><img src="' + esc(src) + '" alt=""></button>'; }).join("");
+        $$(".gallery__nav, .gallery__thumbs").forEach(function (el) { el.hidden = imgs.length < 2; });
+        $$("[data-pdp-thumbs] .gallery__thumb").forEach(function (t) { t.addEventListener("click", function () { show(+t.getAttribute("data-i")); }); });
+        show(0);
+      }
+      setGallery(allImgs);
       $$("[data-gal]").forEach(function (b) { b.addEventListener("click", function () { show(cur + +b.getAttribute("data-gal")); }); });
       var sx = null;
       mainImg.parentNode.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; }, { passive: true });
       mainImg.parentNode.addEventListener("touchend", function (e) { if (sx === null) return; var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) show(cur + (dx < 0 ? 1 : -1)); sx = null; });
-      show(0);
 
       // Options → chips (generic: works for Wix options and the local catalogue)
       var opts = LIVE ? (p.options || []) : [
@@ -1319,11 +1325,20 @@
       var sel = {};
       $("[data-pdp-colors-wrap]").hidden = true;
       $("[data-pdp-sizes]").innerHTML = opts.map(function (o) {
-        return '<div class="opt-group" data-opt="' + esc(o.id) + '">' + '<p class="opt-group__name">' + esc(o.name) + "</p>" +
+        // Colour options show round swatches (the colour set in Wix) with the chosen colour's name beside the label
+        return '<div class="opt-group" data-opt="' + esc(o.id) + '">' + '<p class="opt-group__name">' + esc(o.name) +
+          (o.swatch ? ': <b class="opt-group__value" data-opt-value></b>' : "") + "</p>" +
           '<div class="chips">' + o.choices.map(function (c) {
-            var out = !c.inStock || (LIVE && opts.length === 1 && (p.variants || []).length > 0 &&
-              !p.variants.some(function (v) { return v.choiceIds[o.id] === c.id && v.inStock; }));
-            return '<label class="chip' + (out ? " chip--out" : "") + (/custom/i.test(c.name) || c.name.length > 4 ? " chip--wide" : "") + '"><input type="radio" name="opt-' + esc(o.id) + '" value="' + esc(c.id) + '" data-name="' + esc(c.name) + '"' + (out ? " disabled" : "") + "><span>" + esc(c.name) + (out ? '<span class="sr-only"> (sold out)</span>' : "") + "</span></label>";
+            var out = !c.inStock;   // refreshChoices() below adds what's sold out per variant
+            // The swatch shows the colour's first linked photo in a circle; with no photo, the colour set in Wix
+            var photo = LIVE && (o.swatch || /colou?r/i.test(o.name)) && c.media && c.media[0];
+            var sw = photo || (o.swatch && c.color);
+            var look = photo ? "background-image:url(" + JSON.stringify(photo) + ")" : "background:" + c.color;
+            return '<label class="chip' + (out ? " chip--out" : "") + (sw ? " chip--swatch" + (photo ? " chip--photo" : "") : (/custom/i.test(c.name) || c.name.length > 4 ? " chip--wide" : "")) +
+              '"' + (sw ? ' title="' + esc(c.name) + '"' : "") + '><input type="radio" name="opt-' + esc(o.id) + '" value="' + esc(c.id) + '" data-name="' + esc(c.name) + '"' +
+              (sw ? ' aria-label="' + esc(c.name) + (out ? " (sold out)" : "") + '"' : "") + (out ? " disabled" : "") + ">" +
+              (sw ? '<span style="' + esc(look) + '" aria-hidden="true"></span>'
+                  : "<span>" + esc(c.name) + (out ? '<span class="sr-only"> (sold out)</span>' : "") + "</span>") + "</label>";
           }).join("") + "</div></div>";
       }).join("");
       if (!opts.length) $(".opt").hidden = true;
@@ -1334,7 +1349,7 @@
       var soldOutAll = !isAvailable(p);
       function setAddState(v) {
         var out = soldOutAll || !!(v && !v.inStock);
-        var label = soldOutAll ? "Sold out" : out ? "Sold out in this size" : "Add to bag";
+        var label = soldOutAll ? "Sold out" : out ? (opts.length === 1 ? "Sold out in this " + String(opts[0].name || "option").toLowerCase() : "Sold out in this combination") : "Add to bag";
         [$("[data-pdp-add]"), $("[data-sticky-add]")].forEach(function (b) {
           if (!b) return;
           b.disabled = out; b.setAttribute("aria-disabled", String(out));
@@ -1364,22 +1379,94 @@
       }
       setAddState(null);
 
+      // Colour is the only option that changes the photos (Size, Sleeves... never do)
+      var isColour = function (o) { return !!o && (o.swatch || /colou?r|shade/i.test(o.name || "")); };
+      var optById = {};
+      opts.forEach(function (o) { optById[o.id] = o; });
+
+      // Photos for the chosen colour: its linked photos in Wix, or all photos when none are linked
+      function photosFor() {
+        var o = opts.filter(function (x) { return isColour(x) && sel[x.id]; })[0];
+        var c = o && o.choices.filter(function (x) { return x.id === sel[o.id]; })[0];
+        return c && c.media && c.media.length ? c.media : allImgs;
+      }
+
+      // Can this choice be bought? (Wix variant stock.) A colour is struck out only when it's sold out in
+      // every size, so a shopper can always switch colour. Sizes (and other options) are struck out when
+      // they're sold out in the chosen colour.
+      function choiceOpen(o, c) {
+        if (!c.inStock) return false;
+        if (!LIVE || !(p.variants || []).length) return true;
+        var colourPicks = isColour(o) ? [] : opts.filter(function (x) { return isColour(x) && sel[x.id]; });
+        return p.variants.some(function (v) {
+          return v.inStock && v.choiceIds[o.id] === c.id &&
+            colourPicks.every(function (x) { return v.choiceIds[x.id] === sel[x.id]; });
+        });
+      }
+      // Strike out every choice that's sold out with the current picks (e.g. sizes sold out in the
+      // chosen colour). A pick that just became unavailable is cleared, and the message names it.
+      function refreshChoices(lastId) {
+        if (soldOutAll) return "";
+        var dropped = [];
+        $$("[data-pdp-sizes] input").forEach(function (inp) {
+          var o = optById[inp.name.slice(4)], c = o && o.choices.filter(function (x) { return x.id === inp.value; })[0];
+          if (!c) return;
+          var open = choiceOpen(o, c), chip = inp.closest(".chip"), sr = $(".sr-only", chip);
+          chip.classList.toggle("chip--out", !open);
+          inp.disabled = !open;
+          if (inp.hasAttribute("aria-label")) inp.setAttribute("aria-label", c.name + (open ? "" : " (sold out)"));
+          else if (!open && !sr) $("span", chip).insertAdjacentHTML("beforeend", '<span class="sr-only"> (sold out)</span>');
+          else if (open && sr) sr.parentNode.removeChild(sr);
+          if (!open && inp.checked && o.id !== lastId) {
+            inp.checked = false; delete sel[o.id]; dropped.push(c.name);
+            var shown = $("[data-opt-value]", inp.closest(".opt-group")); if (shown) shown.textContent = "";
+          }
+        });
+        if (!dropped.length) return "";
+        var picked = lastId && $("input[name='opt-" + lastId + "']:checked");
+        return dropped.join(", ") + " isn't available" + (picked ? " in " + picked.getAttribute("data-name") : "") + ". Please choose again.";
+      }
+
       function variantFor() {
         if (!LIVE) return null;
         if (!opts.length) return (p.variants || [])[0] || null;
         if (opts.some(function (o) { return !sel[o.id]; })) return null;
         return (p.variants || []).filter(function (v) { return opts.every(function (o) { return v.choiceIds[o.id] === sel[o.id]; }); })[0] || null;
       }
-      $$("[data-pdp-sizes] input").forEach(function (r) {
-        r.addEventListener("change", function () {
-          var oid = r.name.slice(4);
-          sel[oid] = r.value;
-          $("[data-size-error]").textContent = "";
-          customBox.classList.toggle("is-open", $$("[data-pdp-sizes] input:checked").some(function (x) { return /custom/i.test(x.getAttribute("data-name")); }));
-          var v = variantFor();
-          setAddState(v);
-          if (v) { showPrice(v.price, p.was && v.price < p.was ? p.was : null); if (!v.inStock) $("[data-size-error]").textContent = "This combination is sold out. Try another, or ask a stylist."; }
-        });
+      function onPick(r) {
+        var oid = r.name.slice(4);
+        sel[oid] = r.value;
+        var shown = $("[data-opt-value]", r.closest(".opt-group"));
+        if (shown) shown.textContent = r.getAttribute("data-name");
+        var note = LIVE ? refreshChoices(oid) : "";
+        if (LIVE && isColour(optById[oid])) {
+          setGallery(photosFor());
+          // The address becomes this colour's page (…&colour=Emerald), so a copied or shared link opens it
+          try {
+            var u = new URL(location.href), key = String(optById[oid].name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+            ["colour", "color", key].forEach(function (k) { u.searchParams.delete(k); });
+            u.searchParams.set(key || "colour", r.getAttribute("data-name"));
+            history.replaceState(history.state, "", u.pathname + u.search + u.hash);
+            document.title = p.name + " – " + r.getAttribute("data-name") + " | Sanjh Shringar";
+          } catch (e) { /* old browser: the address just stays */ }
+        }
+        $("[data-size-error]").textContent = note;
+        customBox.classList.toggle("is-open", $$("[data-pdp-sizes] input:checked").some(function (x) { return /custom/i.test(x.getAttribute("data-name")); }));
+        var v = variantFor();
+        setAddState(v);
+        if (v) { showPrice(v.price, p.was && v.price < p.was ? p.was : null); if (!v.inStock) $("[data-size-error]").textContent = "This combination is sold out. Try another, or ask a stylist."; }
+      }
+      $$("[data-pdp-sizes] input").forEach(function (r) { r.addEventListener("change", function () { onPick(r); }); });
+      if (LIVE) refreshChoices("");
+
+      // A link like /product?p=...&colour=Emerald&size=M opens with those picked (Google's variant links use this)
+      if (LIVE) opts.forEach(function (o) {
+        var key = String(o.name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+        var want = params.get(key) || (isColour(o) ? params.get("colour") || params.get("color") : null);
+        if (!want) return;
+        var same = function (a, b) { return String(a).toLowerCase().replace(/[^a-z0-9]/g, "") === String(b).toLowerCase().replace(/[^a-z0-9]/g, ""); };
+        var r = $$("[data-pdp-sizes] input[name='opt-" + o.id + "']").filter(function (x) { return same(x.getAttribute("data-name"), want); })[0];
+        if (r && !r.disabled) { r.checked = true; onPick(r); }
       });
 
       function addPdp() {

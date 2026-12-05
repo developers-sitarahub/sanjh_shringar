@@ -83,7 +83,7 @@ console.log((ok ? "ok  - " : "FAIL: ") + "google-login creates a member for a ne
 
 // ---------- SEO: per-product tags written from Wix Stores (Wix is stubbed) ----------
 const say = (cond, msg) => { console.log((cond ? "ok  - " : "FAIL: ") + msg); if (!cond) failed++; };
-const tag = (html, re) => (html.match(re) || [])[1];
+const tag = (html, re) => ((html.match(re) || [])[1] || "").replace(/&amp;/g, "&");   // attribute text, decoded
 const ldOf = (html) => [...html.matchAll(/<script type="application\/ld\+json">([^<]*)<\/script>/g)].map((m) => JSON.parse(m[1]));
 const PRODUCT = {
   id: "p1", slug: "black-embroidery-cocktail-fit", name: "Black Embroidery Cocktail Fit", visible: true, currency: "INR",
@@ -113,7 +113,7 @@ let pg = await get("/product?p=black-embroidery-cocktail-fit", w.f);
 const PURL = "https://www.sanjhshringar.com/product?p=black-embroidery-cocktail-fit";
 say(pg.status === 200 && title(pg.html) === "Black Embroidery Cocktail Fit | Sanjh Shringar", "a product page gets the product's own title");
 const desc = tag(pg.html, /<meta name="description" content="([^"]*)"/) || "";
-say(desc.startsWith("Black, embroidered &amp; effortlessly glamorous") && desc.includes("₹13,995, made to your measurements") && !desc.includes("Dry clean") && desc.length <= 175,
+say(desc.startsWith("Black, embroidered & effortlessly glamorous") && desc.includes("₹13,995, made to your measurements") && !desc.includes("Dry clean") && desc.length <= 175,
   "its description comes from the product's intro, with the price (not the Care notes)");
 say(tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("index, follow"), "a live product is indexable");
 say(tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === PURL && tag(pg.html, /<meta property="og:url" content="([^"]*)"/) === PURL, "canonical and share address are the product's clean address");
@@ -155,9 +155,63 @@ say(ldOf(pg.html).some((d) => JSON.stringify(d).includes('"Organization"')) && t
 pg = await get("/account", noWix);
 say(tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("noindex"), "account pages stay out of search");
 
-w = wixStub([PRODUCT, Object.assign({}, PRODUCT, { slug: "a&b", name: "A & B" })]);
+// A product sold in colours: Google gets a ProductGroup with one variant per colour + size
+const COLOURED = Object.assign({}, PRODUCT, { id: "pc", slug: "coloured-lehenga", name: "Coloured Lehenga",
+  options: [
+    { id: "sz", name: "Size", optionRenderType: "TEXT_CHOICES", choicesSettings: { choices: [{ choiceId: "m", name: "M" }, { choiceId: "l", name: "L" }] } },
+    { id: "co", name: "Colour", optionRenderType: "SWATCH_CHOICES", choicesSettings: { choices: [
+      { choiceId: "em", name: "Emerald", colorCode: "#1F5E4A", linkedMedia: [{ id: "a36d79_back~mv2.jpg" }] },
+      { choiceId: "ma", name: "Maroon", colorCode: "#6E1B2B", linkedMedia: [] }] } }],
+  variantsInfo: { variants: [
+    { id: "v1", sku: "SS-1", choices: [{ optionChoiceIds: { optionId: "sz", choiceId: "m" } }, { optionChoiceIds: { optionId: "co", choiceId: "em" } }], price: { actualPrice: { amount: "15000.00" } }, inventoryStatus: { inStock: true } },
+    { id: "v2", choices: [{ optionChoiceIds: { optionId: "sz", choiceId: "l" } }, { optionChoiceIds: { optionId: "co", choiceId: "em" } }], price: { actualPrice: { amount: "15000.00" } }, inventoryStatus: { inStock: false } },
+    { id: "v3", choices: [{ optionChoiceIds: { optionId: "sz", choiceId: "m" } }, { optionChoiceIds: { optionId: "co", choiceId: "ma" } }], price: { actualPrice: { amount: "14000.00" } }, inventoryStatus: { inStock: true } }] } });
+pg = await get("/product?p=coloured-lehenga", wixStub([COLOURED]).f);
+const grp = ldOf(pg.html)[0]["@graph"][0];
+const CURL = "https://www.sanjhshringar.com/product?p=coloured-lehenga";
+say(grp["@type"] === "ProductGroup" && grp.productGroupID === "pc" && grp.variesBy.join() === "https://schema.org/color,https://schema.org/size" && grp.hasVariant.length === 3,
+  "a product sold in colours is a ProductGroup varying by colour and size");
+const [emM, emL, maM] = grp.hasVariant;
+say(emM.color === "Emerald" && emM.size === "M" && emM.sku === "SS-1" && emM.name === "Coloured Lehenga – M / Emerald" && emM.offers.price === "15000.00",
+  "each variant names its colour, size, SKU and price");
+say(emM.offers.availability.endsWith("InStock") && emL.offers.availability.endsWith("OutOfStock"), "a size sold out in one colour is OutOfStock only for that colour");
+say(emM.url === CURL + "&colour=Emerald&size=M" && emM.offers.url === emM.url, "each variant links to its colour page with the size picked");
+say(emM.image.includes("a36d79_back~mv2") && maM.image.includes("a36d79_main~mv2"), "a variant's photo is its colour's first photo (or the main photo)");
+say(tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === CURL, "all colours share the product's one canonical address");
+// Each colour has its own page: title, description, canonical, price, stock and photo for that colour
+let cw = wixStub([COLOURED]);
+pg = await get("/product?p=coloured-lehenga&colour=Emerald", cw.f);
+const EURL = CURL + "&colour=Emerald";
+say(pg.status === 200 && title(pg.html) === "Coloured Lehenga – Emerald | Sanjh Shringar", "a colour page has the colour in its title");
+say(tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === EURL && tag(pg.html, /<meta property="og:url" content="([^"]*)"/) === EURL, "a colour page is its own canonical address");
+const cdesc = tag(pg.html, /<meta name="description" content="([^"]*)"/) || "";
+say(cdesc.startsWith("Coloured Lehenga in Emerald. Black, embroidered") && cdesc.includes("₹15,000, made"), "its description names the colour, with that colour's price");
+say(tag(pg.html, /<meta property="og:image" content="([^"]*)"/).includes("a36d79_back~mv2"), "its share picture is the colour's own photo");
+say(tag(pg.html, /<meta property="product:availability" content="([^"]*)"/) === "in stock", "a colour with any size in stock is in stock");
+const crumbsOf = (h) => ldOf(h)[0]["@graph"].find((x) => x["@type"] === "BreadcrumbList").itemListElement.map((x) => x.name).join(" > ");
+say(crumbsOf(pg.html) === "Home > Shop > Coloured Lehenga > Emerald", "its breadcrumb ends with the colour");
+const before2 = cw.calls.length;
+pg = await get("/product?p=coloured-lehenga&color=maroon&size=M", cw.f);
+say(cw.calls.length === before2, "colour pages reuse the product already fetched from Wix");
+say(title(pg.html) === "Coloured Lehenga – Maroon | Sanjh Shringar" && tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === CURL + "&colour=Maroon"
+  && (tag(pg.html, /<meta name="description" content="([^"]*)"/) || "").includes("₹14,000"),
+  "?color= and any letter case work, and a colour + size link points at its colour page");
+pg = await get("/product?p=coloured-lehenga&colour=Purple", cw.f);
+say(title(pg.html) === "Coloured Lehenga | Sanjh Shringar" && tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === CURL, "an unknown colour gets the plain product page");
+pg = await get("/product?p=coloured-lehenga&size=M", cw.f);
+say(tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === CURL, "a size alone doesn't make a separate page");
+const SOLD = Object.assign({}, COLOURED, { slug: "sold-colour", variantsInfo: { variants: COLOURED.variantsInfo.variants.map((v) => Object.assign({}, v, { inventoryStatus: { inStock: !v.choices.some((c) => c.optionChoiceIds.choiceId === "em") } })) } });
+pg = await get("/product?p=sold-colour&colour=Emerald", wixStub([SOLD]).f);
+say(tag(pg.html, /<meta property="product:availability" content="([^"]*)"/) === "out of stock", "a colour sold out in every size is out of stock on its page");
+
+pg = await get("/product?p=sizes-only", wixStub([Object.assign({}, PRODUCT, { slug: "sizes-only", variantsInfo: COLOURED.variantsInfo, options: [COLOURED.options[0]] })]).f);
+say(ldOf(pg.html)[0]["@graph"][0]["@type"] === "Product", "a product with sizes only stays a plain Product");
+
+w = wixStub([PRODUCT, Object.assign({}, PRODUCT, { slug: "a&b", name: "A & B" }), COLOURED]);
 pg = await get("/sitemaps/site.xml", w.f);
 say(pg.status === 200 && pg.type.startsWith("application/xml") && pg.html.includes("<loc>" + PURL + "</loc><lastmod>2026-12-02</lastmod>")
   && pg.html.includes("<loc>https://www.sanjhshringar.com/shop?c=bridal</loc>") && pg.html.includes("<loc>https://www.sanjhshringar.com/about</loc>")
   && pg.html.includes("product?p=a%26b") && pg.html.includes("<image:title>A &amp; B</image:title>"), "/sitemaps/site.xml lists pages, collections and every product");
+say(pg.html.includes("<loc>" + CURL + "</loc>") && pg.html.includes("<loc>" + CURL + "&amp;colour=Emerald</loc>") && pg.html.includes("<loc>" + CURL + "&amp;colour=Maroon</loc>")
+  && pg.html.includes("<image:title>Coloured Lehenga – Emerald</image:title>") && !pg.html.includes("size="), "the sitemap lists each colour page too (but no size pages)");
 if (failed) process.exitCode = 1;

@@ -652,6 +652,12 @@ ul { margin: 0; padding: 0; list-style: none; }
 .chip--wide span { min-width: auto; }
 .chip--swatch span { width: 44px; min-width: 44px; padding: 0; border-radius: 50%; border: 2px solid var(--white); box-shadow: 0 0 0 1px var(--border); }
 .chip--swatch input:checked + span { box-shadow: 0 0 0 2px var(--maroon); background: inherit; }
+.chip--swatch.chip--out > span { opacity: .45; } /* sold-out colour: faded, with the usual slash */
+/* Colour shown as the dress's own photo, cropped to a circle around the outfit */
+/* (!important: the chip's checked / sold-out / hover states reset the whole background) */
+.chip--photo > span { width: 56px; min-width: 56px; min-height: 56px; background-color: var(--cream) !important;
+  background-size: cover !important; background-position: center 30% !important; background-repeat: no-repeat !important; }
+.opt-group__value { text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--ink-2, var(--ink)); }
 
 .custom-box { display: none; gap: 12px; padding: var(--space-4); background: var(--white); border: 1px dashed var(--gold); border-radius: var(--radius-sm); }
 .custom-box.is-open { display: grid; }

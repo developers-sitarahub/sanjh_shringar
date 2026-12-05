@@ -16,7 +16,10 @@ const product = {
   plainDescription: "<p>Wine-maroon florals.</p><p><span style=\"font-weight: 700\">Care</span><br>Dry clean only.</p>",
   infoSections: [{ title: "Care", plainDescription: "<p>Dry clean only</p>" }],
   directCategoriesInfo: { categories: [{ id: "c1" }] },
-  options: [{ id: "o1", name: "Size", choicesSettings: { choices: [{ choiceId: "s", name: "S", inStock: false }, { choiceId: "m", name: "M" }] } }],
+  options: [{ id: "o1", name: "Size", choicesSettings: { choices: [{ choiceId: "s", name: "S", inStock: false }, { choiceId: "m", name: "M" }] } },
+    { id: "o2", name: "Colour", optionRenderType: "SWATCH_CHOICES", choicesSettings: { choices: [
+      { choiceId: "wine", name: "Wine", choiceType: "ONE_COLOR", colorCode: "#6E1B2B", linkedMedia: [{ id: "def~mv2.jpg" }] },
+      { choiceId: "odd", name: "Odd", choiceType: "ONE_COLOR", colorCode: "red;background:url(x)", linkedMedia: [{ id: "new~mv2.jpg" }] }] } }],
   variantsInfo: { variants: [
     { id: "v-s", choices: [{ optionChoiceIds: { optionId: "o1", choiceId: "s" } }], price: { actualPrice: { amount: "14665" } }, inventoryStatus: { inStock: false } },
     { id: "v-m", choices: [{ optionChoiceIds: { optionId: "o1", choiceId: "m" } }], price: { actualPrice: { amount: "14665" } }, inventoryStatus: { inStock: true } } ] },
@@ -113,13 +116,18 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   const p = list[0];
   assert(list.length === 1 && p.h === "maroon-floral-lehenga", "catalog loads products with slug");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
-  assert(p.images.length === 2 && p.images[0].includes("static.wixstatic.com/media/abc~mv2.jpg/v1/fill"), "media URLs built");
+  assert(p.images.length === 3 && p.images[0].includes("static.wixstatic.com/media/abc~mv2.jpg/v1/fill"), "media URLs built");
   assert(p.images[0].endsWith("/abc~mv2.webp"), "product photos requested as WebP");
   const searches = calls.filter(c => c.endsWith("/stores/v3/products/search")).length;
   assert((await W.loadCatalog()).length === 1 && calls.filter(c => c.endsWith("/stores/v3/products/search")).length === searches, "second catalogue load reuses the saved copy");
   assert(p.cols.includes("bridal") && p.occasion === "Bridal", "Wix category mapped to site collection");
   assert(p.sizes.join() === "S,M" && p.soldOut.join() === "S", "sizes and sold-out sizes mapped");
   assert(p.variants.length === 2 && p.variants[1].choiceIds.o1 === "m", "variants carry option→choice ids");
+  const col = p.options.find(o => o.name === "Colour"), wine = col && col.choices[0], odd = col && col.choices[1];
+  assert(col && col.swatch && !p.options[0].swatch, "a Swatch option in Wix becomes colour swatches (Size stays as buttons)");
+  assert(wine.color === "#6E1B2B" && odd.color === "", "swatch colours are read, and anything that isn't a plain hex colour is ignored");
+  assert(wine.media.length === 1 && wine.media[0] === p.images[1], "photos linked to a colour point at the product's own gallery photos");
+  assert(odd.media[0].includes("/new~mv2.") && p.images.includes(odd.media[0]), "a photo linked only to a colour is added to the gallery too");
   assert(p.desc === "Wine-maroon florals. Care: Dry clean only." && p.details[0] === "Care: Dry clean only", "description and info sections mapped");
   assert(p.intro.length === 1 && p.intro[0].text === "Wine-maroon florals.", "description intro excludes the headed parts");
   assert(p.sections.map(s => s.title).join() === "Care" && p.sections[0].blocks[0].text === "Dry clean only", "Info Section wins over the description heading with the same title");

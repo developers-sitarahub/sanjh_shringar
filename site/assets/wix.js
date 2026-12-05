@@ -209,11 +209,23 @@
     var was = origM && num(origM) > price ? num(origM) : null;
 
     // Options & variants
+    // A colour choice ("Swatch" option in Wix) carries its hex colour, and any choice can have photos
+    // linked to it in Wix ("Connect images to choices"): the product page shows those when it's picked.
     var options = (raw.options || []).map(function (o) {
+      var choices = ((o.choicesSettings && o.choicesSettings.choices) || []).filter(function (c) { return c.visible !== false; })
+        .map(function (c) {
+          var linked = [];
+          (c.linkedMedia || []).forEach(function (m) {
+            var u = img(m, 900, 1200);
+            if (u && linked.indexOf(u) < 0) linked.push(u);
+            if (u && !seen[u]) { seen[u] = 1; media.push(u); } // a linked photo not in the gallery still shows
+          });
+          var hex = /^#[0-9a-f]{3,8}$/i.test(c.colorCode || "") ? c.colorCode : "";
+          return { id: c.choiceId, name: c.name, inStock: c.inStock !== false, color: hex, media: linked };
+        });
       return {
-        id: o._id || o.id || o.name, name: o.name,
-        choices: ((o.choicesSettings && o.choicesSettings.choices) || []).filter(function (c) { return c.visible !== false; })
-          .map(function (c) { return { id: c.choiceId, name: c.name, inStock: c.inStock !== false }; })
+        id: o._id || o.id || o.name, name: o.name, choices: choices,
+        swatch: o.optionRenderType === "SWATCH_CHOICES" || choices.some(function (c) { return c.color; })
       };
     });
     var variants = ((raw.variantsInfo && raw.variantsInfo.variants) || []).filter(function (v) { return v.visible !== false; }).map(function (v) {

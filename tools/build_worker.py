@@ -175,7 +175,9 @@ SEO_JS = r"""/* ---------- SEO ----------
    Product and collection pages get their own title, description, canonical address, share picture and
    Google product data, written here from Wix Stores each time the page is asked for (kept 5 minutes).
    A product added or edited in the Wix dashboard is covered as soon as it's visible: nothing to fill in.
-   /sitemaps/site.xml lists every page and every visible product the same way. */
+   A product sold in colours also gets a page per colour (/product?p=...&colour=Emerald) with that colour's
+   title, description, price, stock and photo. Sizes don't get pages: they don't change what people search.
+   /sitemaps/site.xml lists every page, every visible product and every colour the same way. */
 const SITE = __SITE__;
 const BRAND = "Sanjh Shringar";
 const LOGO = SITE + "/assets/logo.png";
@@ -249,38 +251,109 @@ async function remember(key, load) {
   } finally { clearTimeout(timer); }
 }
 
-function productTags(p) {
+function productTags(p, query) {
   const name = String(p.name || "").trim();
-  const url = SITE + "/product?p=" + encodeURIComponent(p.slug);
-  const range = p.actualPriceRange && p.actualPriceRange.minValue;
-  const price = Number(range && range.amount) || 0;
+  const productUrl = SITE + "/product?p=" + encodeURIComponent(p.slug);
   const cur = p.currency || "INR";
-  const soldOut = !!(p.inventory && p.inventory.availabilityStatus === "OUT_OF_STOCK");
   const about = intro(p.plainDescription) || plain(p.plainDescription);
-  const tail = (price ? money(price, cur) + ", made" : "Made") + " to your measurements, with free video-call styling.";
-  const lead = about || name + " by " + BRAND + ".";
-  const desc = cut(lead, Math.max(60, 158 - tail.length)) + " " + tail;
   const seen = {};
-  const images = [p.media && p.media.main].concat((p.media && p.media.itemsInfo && p.media.itemsInfo.items) || [])
+  let images = [p.media && p.media.main].concat((p.media && p.media.itemsInfo && p.media.itemsInfo.items) || [])
     .map((m) => photo(m, 1200, 1600)).filter((u) => u && !seen[u] && (seen[u] = 1)).slice(0, 6);
-  const product = { "@type": "Product", "@id": url + "#product", name, url, description: cut(about || desc, 1000),
+  const allImages = images;
+  const range = p.actualPriceRange && p.actualPriceRange.minValue;
+  let price = Number(range && range.amount) || 0;
+  let soldOut = !!(p.inventory && p.inventory.availabilityStatus === "OUT_OF_STOCK");
+  let url = productUrl, title = name, lead = about || name + " by " + BRAND + ".";
+  const trail = [["Home", SITE + "/"], ["Shop", SITE + "/shop"], [name, productUrl]];
+
+  // A colour page (/product?p=...&colour=Emerald): its own title, description, price, stock, photo and address
+  const col = colourPage(p, query);
+  if (col) {
+    url = col.url;
+    title = name + " – " + col.choice.name;
+    lead = name + " in " + col.choice.name + ". " + (about || "By " + BRAND + ".");
+    const mine = col.variants.filter((v) => !(v.inventoryStatus && v.inventoryStatus.inStock === false));
+    const prices = (mine.length ? mine : col.variants).map((v) => Number(v.price && v.price.actualPrice && v.price.actualPrice.amount) || 0).filter(Boolean);
+    if (prices.length) price = Math.min.apply(null, prices);
+    if (col.variants.length) soldOut = !mine.length;
+    const own = (col.choice.linkedMedia || []).map((m) => photo(m, 1200, 1600)).filter(Boolean);
+    if (own.length) images = own.concat(allImages.filter((u) => own.indexOf(u) < 0)).slice(0, 6);
+    trail.push([col.choice.name, url]);
+  }
+  const tail = (price ? money(price, cur) + ", made" : "Made") + " to your measurements, with free video-call styling.";
+  const desc = cut(lead, Math.max(60, 158 - tail.length)) + " " + tail;
+  const product = { "@type": "Product", "@id": productUrl + "#product", name, url: productUrl, description: cut(about || desc, 1000),
     brand: { "@type": "Brand", name: (p.brand && p.brand.name) || BRAND } };
-  if (images.length) product.image = images;
-  if (price) product.offers = { "@type": "Offer", url, price: price.toFixed(2), priceCurrency: cur,
+  if (allImages.length) product.image = allImages;
+  if (price) product.offers = { "@type": "Offer", url: productUrl, price: price.toFixed(2), priceCurrency: cur,
     availability: "https://schema.org/" + (soldOut ? "OutOfStock" : "InStock"), itemCondition: "https://schema.org/NewCondition",
     seller: { "@type": "Organization", name: BRAND } };
+  const item = variantGroup(p, product, productUrl, cur, allImages) || product;   // ProductGroup when sold in colours
   const meta = price ? ['<meta property="product:price:amount" content="' + price.toFixed(2) + '">',
     '<meta property="product:price:currency" content="' + esc(cur) + '">',
     '<meta property="product:availability" content="' + (soldOut ? "out of stock" : "in stock") + '">'] : [];
-  return { title: name + " | " + BRAND, desc, url, image: images[0] || LOGO, imageAlt: name, type: "product", meta,
-    ld: { "@context": "https://schema.org", "@graph": [product,
-      { "@type": "BreadcrumbList", itemListElement: crumbs([["Home", SITE + "/"], ["Shop", SITE + "/shop"], [name, url]]) }] } };
+  return { title: title + " | " + BRAND, desc, url, image: images[0] || LOGO, imageAlt: title, type: "product", meta,
+    ld: { "@context": "https://schema.org", "@graph": [item, { "@type": "BreadcrumbList", itemListElement: crumbs(trail) }] } };
+}
+
+// The product's Colour option, and the colour this page asks for (?colour=Emerald, ?color=, or the option's own name)
+function colourOption(p) {
+  return (p.options || []).filter((o) => isColourOpt(o) && o.choicesSettings && (o.choicesSettings.choices || []).length)[0] || null;
+}
+function colourPage(p, query) {
+  const o = colourOption(p);
+  if (!o || !query) return null;
+  const want = optKey(query.get(optKey(o.name)) || query.get("colour") || query.get("color") || "");
+  const choice = want && o.choicesSettings.choices.filter((c) => c.visible !== false && optKey(c.name) === want)[0];
+  if (!choice) return null;   // unknown colour: the plain product page
+  const variants = ((p.variantsInfo && p.variantsInfo.variants) || []).filter((v) => v.visible !== false &&
+    (v.choices || []).some((x) => x.optionChoiceIds && x.optionChoiceIds.optionId === o.id && x.optionChoiceIds.choiceId === choice.choiceId));
+  return { option: o, choice, variants, url: colourUrl(p, o, choice) };
+}
+const colourUrl = (p, o, c) => SITE + "/product?p=" + encodeURIComponent(p.slug) + "&" + optKey(o.name) + "=" + encodeURIComponent(c.name);
+
+/* A product sold in colours (a Colour option in Wix) is a ProductGroup for Google: one variant per
+   colour + size, each with its own stock, price, photo (the colour's first linked photo) and a link
+   that opens the page with that colour and size picked (/product?p=...&colour=Emerald&size=M). */
+const optKey = (name) => String(name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const isColourOpt = (o) => o.optionRenderType === "SWATCH_CHOICES" || /colou?r|shade/i.test(o.name || "");
+function variantGroup(p, base, url, cur, images) {
+  const options = (p.options || []).filter((o) => o.choicesSettings && (o.choicesSettings.choices || []).length);
+  const variants = ((p.variantsInfo && p.variantsInfo.variants) || []).filter((v) => v.visible !== false);
+  if (!options.some(isColourOpt) || !variants.length) return null;
+  const choice = {};   // optionId -> choiceId -> { option, choice }
+  options.forEach((o) => { choice[o.id] = {}; o.choicesSettings.choices.forEach((c) => { choice[o.id][c.choiceId] = { o, c }; }); });
+  const hasVariant = variants.slice(0, 100).map((v) => {
+    const picks = (v.choices || []).map((x) => x.optionChoiceIds && (choice[x.optionChoiceIds.optionId] || {})[x.optionChoiceIds.choiceId]).filter(Boolean);
+    const colour = picks.filter((x) => isColourOpt(x.o))[0];
+    const size = picks.filter((x) => /size/i.test(x.o.name))[0];
+    const q = picks.slice().sort((a, b) => isColourOpt(b.o) - isColourOpt(a.o))
+      .map((x) => "&" + optKey(x.o.name) + "=" + encodeURIComponent(x.c.name)).join("");
+    const pic = photo(colour && (colour.c.linkedMedia || [])[0], 1200, 1600) || photo(v.media, 1200, 1600) || images[0];
+    const amount = Number(v.price && v.price.actualPrice && v.price.actualPrice.amount) || 0;
+    const item = { "@type": "Product", name: base.name + (picks.length ? " – " + picks.map((x) => x.c.name).join(" / ") : ""), url: url + q };
+    if (v.sku) item.sku = String(v.sku);
+    if (colour) item.color = colour.c.name;
+    if (size) item.size = size.c.name;
+    if (pic) item.image = pic;
+    if (amount) item.offers = { "@type": "Offer", url: url + q, price: amount.toFixed(2), priceCurrency: cur,
+      availability: "https://schema.org/" + (v.inventoryStatus && v.inventoryStatus.inStock === false ? "OutOfStock" : "InStock"),
+      itemCondition: "https://schema.org/NewCondition" };
+    return item;
+  });
+  const varies = [];
+  if (options.some(isColourOpt)) varies.push("https://schema.org/color");
+  if (options.some((o) => /size/i.test(o.name))) varies.push("https://schema.org/size");
+  const g = { "@type": "ProductGroup", "@id": base["@id"], name: base.name, url, description: base.description, brand: base.brand,
+    productGroupID: String(p.id || p.slug), variesBy: varies, hasVariant };
+  if (base.image) g.image = base.image;
+  return g;
 }
 
 function productSeo(slug, fetchImpl) {
   const fields = ["CURRENCY", "PLAIN_DESCRIPTION", "MEDIA_ITEMS_INFO"].map((f) => "fields=" + f).join("&");
   return remember("product:" + slug, () => storeApi(fetchImpl, "/stores/v3/products/slug/" + encodeURIComponent(slug) + "?" + fields)
-    .then((d) => (d && d.product && d.product.visible !== false ? productTags(d.product) : null),
+    .then((d) => (d && d.product && d.product.visible !== false ? d.product : null),
           (e) => { if (e.status === 404) return null; throw e; }));
 }
 
@@ -324,9 +397,9 @@ async function withSeo(name, url, html, fetchImpl) {
   const slug = (url.searchParams.get("p") || "").trim();
   if (!slug || slug.length > 200) return { html, status: 200 };   // bare /product stays "noindex"
   try {
-    const t = await productSeo(slug, fetchImpl);
+    const product = await productSeo(slug, fetchImpl);
     // A removed or hidden product: the page says "not found", and search engines drop the address
-    return t ? { html: fill(html, t), status: 200 } : { html, status: 404 };
+    return product ? { html: fill(html, productTags(product, url.searchParams)), status: 200 } : { html, status: 404 };
   } catch (e) {
     // Wix didn't answer in time: keep the product's address indexable with the plain tags
     console.error("product seo failed:", e && e.message);
@@ -346,7 +419,13 @@ async function sitemap(fetchImpl) {
       for (let page = 0; page < 50; page++) {
         const search = cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 }, filter: { visible: true } };
         const r = await storeApi(fetchImpl, "/stores/v3/products/search", { search });
-        (r.products || []).forEach((p) => out.push({ slug: p.slug, updated: p.updatedDate, name: p.name, image: photo(p.media && p.media.main, 1200, 1600) }));
+        (r.products || []).forEach((p) => {
+          const main = photo(p.media && p.media.main, 1200, 1600);
+          out.push({ loc: SITE + "/product?p=" + encodeURIComponent(p.slug), updated: p.updatedDate, name: p.name, image: main });
+          const o = colourOption(p);   // each colour has its own page
+          if (o) o.choicesSettings.choices.filter((c) => c.visible !== false).forEach((c) => out.push({ loc: colourUrl(p, o, c),
+            updated: p.updatedDate, name: p.name + " – " + c.name, image: photo((c.linkedMedia || [])[0], 1200, 1600) || main }));
+        });
         const meta = r.pagingMetadata || {};
         cursor = meta.cursors && meta.cursors.next;
         if (!cursor || meta.hasNext === false) break;
@@ -363,7 +442,7 @@ async function sitemap(fetchImpl) {
     + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
     + SITEMAP_PAGES.map((p) => entry(SITE + p)).join("")
     + Object.keys(COLLECTIONS).map((k) => entry(SITE + "/shop?c=" + encodeURIComponent(k))).join("")
-    + products.filter((p) => p.slug).map((p) => entry(SITE + "/product?p=" + encodeURIComponent(p.slug), p.updated, p.image, p.name)).join("")
+    + products.filter((p) => p.loc && !/p=(&|$)/.test(p.loc)).map((p) => entry(p.loc, p.updated, p.image, p.name)).join("")
     + "</urlset>\n";
   return new Response(xml, { status: 200, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
 }
