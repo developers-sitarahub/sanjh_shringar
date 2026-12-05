@@ -1053,6 +1053,17 @@ a.contact-card:hover { box-shadow: var(--shadow); transform: translateY(-2px); }
 .pol-list { list-style: none; padding: 0; display: grid; gap: 14px; }
 .pol-list li { position: relative; padding-left: 26px; }
 .pol-list li::before { content: ""; position: absolute; left: 4px; top: .62em; width: 8px; height: 8px; border-radius: 50%; background: var(--maroon); box-shadow: 0 0 0 4px var(--cream); }
+/* Numbered steps (e.g. "How to ask for a refund") */
+ol.pol-list { counter-reset: pol-step; }
+ol.pol-list li { padding-left: 38px; counter-increment: pol-step; }
+ol.pol-list li::before { content: counter(pol-step); left: 0; top: 0; width: 26px; height: 26px; display: grid; place-items: center;
+  font-size: var(--fs-xs); font-weight: 600; color: var(--ivory); box-shadow: none; }
+.pol-note { margin-top: 32px; font-size: var(--fs-sm); color: var(--muted); }
+/* Returns "at a glance" table: sentences, so left-aligned and in normal case (the size chart's style is for short labels) */
+.size-table--policy th, .size-table--policy td { text-align: left; padding: 12px 14px; vertical-align: top; }
+.size-table--policy tbody th { font-size: var(--fs-sm); letter-spacing: 0; text-transform: none; font-weight: 600; }
+.size-table--policy td:last-child { width: 24%; }
+@media (max-width: 600px) { .size-table--policy th, .size-table--policy td { padding: 10px 8px; } }
 .pay-chips { list-style: none; padding: 0; margin-top: 18px; display: flex; flex-wrap: wrap; gap: 10px; }
 .pay-chips li { font-size: var(--fs-sm); padding: 8px 16px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--white); color: var(--maroon-ink); }
 @media (max-width: 900px) {
