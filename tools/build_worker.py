@@ -9,6 +9,7 @@ storefront clean URLs on Wix-managed headless hosting.
     POST /api/google-login -> "Log in with Google" through the shop's own Google app (so Google says
                           "Sanjh Shringar", not "Wix.com"); see googleLogin() below
     /sitemaps/site.xml -> every page, collection and visible product, read live from Wix Stores
+    /feeds/google-products.xml -> Google Merchant Center product feed, read live from Wix Stores
                           (Wix answers /sitemap.xml itself, so that address never reaches this worker)
     anything unknown   -> a small 404 page
 
@@ -160,6 +161,7 @@ export default {
     if (reel) return reelCover(reel[1], fetchImpl);
     // Wix keeps /sitemap.xml (and any "...-sitemap.xml") for itself, so the store's sitemap lives here
     if (path === "/sitemaps/site.xml" || path === "/sitemap.xml") return sitemap(fetchImpl);
+    if (path === "/feeds/google-products.xml") return productFeed(fetchImpl);
     const name = path === "/" ? "index" : path.slice(1);
     if (Object.prototype.hasOwnProperty.call(PAGES, name)) {
       const page = (name === "product" || name === "shop") ? await withSeo(name, url, PAGES[name], fetchImpl) : { html: PAGES[name], status: 200 };
@@ -410,26 +412,33 @@ async function withSeo(name, url, html, fetchImpl) {
   }
 }
 
+// Every visible product in the store (search results: no sizes or stock per size)
+async function allProducts(fetchImpl) {
+  const out = [];
+  let cursor = null;
+  for (let page = 0; page < 50; page++) {
+    const search = cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 }, filter: { visible: true } };
+    const r = await storeApi(fetchImpl, "/stores/v3/products/search", { search });
+    out.push.apply(out, r.products || []);
+    const meta = r.pagingMetadata || {};
+    cursor = meta.cursors && meta.cursors.next;
+    if (!cursor || meta.hasNext === false) break;
+  }
+  return out;
+}
+
 async function sitemap(fetchImpl) {
   let products;
   try {
     products = await remember("sitemap", async () => {
       const out = [];
-      let cursor = null;
-      for (let page = 0; page < 50; page++) {
-        const search = cursor ? { cursorPaging: { limit: 100, cursor } } : { cursorPaging: { limit: 100 }, filter: { visible: true } };
-        const r = await storeApi(fetchImpl, "/stores/v3/products/search", { search });
-        (r.products || []).forEach((p) => {
-          const main = photo(p.media && p.media.main, 1200, 1600);
-          out.push({ loc: SITE + "/product?p=" + encodeURIComponent(p.slug), updated: p.updatedDate, name: p.name, image: main });
-          const o = colourOption(p);   // each colour has its own page
-          if (o) o.choicesSettings.choices.filter((c) => c.visible !== false).forEach((c) => out.push({ loc: colourUrl(p, o, c),
-            updated: p.updatedDate, name: p.name + " – " + c.name, image: photo((c.linkedMedia || [])[0], 1200, 1600) || main }));
-        });
-        const meta = r.pagingMetadata || {};
-        cursor = meta.cursors && meta.cursors.next;
-        if (!cursor || meta.hasNext === false) break;
-      }
+      (await allProducts(fetchImpl)).forEach((p) => {
+        const main = photo(p.media && p.media.main, 1200, 1600);
+        out.push({ loc: SITE + "/product?p=" + encodeURIComponent(p.slug), updated: p.updatedDate, name: p.name, image: main });
+        const o = colourOption(p);   // each colour has its own page
+        if (o) o.choicesSettings.choices.filter((c) => c.visible !== false).forEach((c) => out.push({ loc: colourUrl(p, o, c),
+          updated: p.updatedDate, name: p.name + " – " + c.name, image: photo((c.linkedMedia || [])[0], 1200, 1600) || main }));
+      });
       return out;
     });
   } catch (e) {
@@ -445,6 +454,105 @@ async function sitemap(fetchImpl) {
     + products.filter((p) => p.loc && !/p=(&|$)/.test(p.loc)).map((p) => entry(p.loc, p.updated, p.image, p.name)).join("")
     + "</urlset>\n";
   return new Response(xml, { status: 200, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
+}
+
+/* ---------- Google Merchant Center feed ----------
+   /feeds/google-products.xml lists every visible product, one item per size (and colour), with its own
+   price, sale price, stock, photos and a link that opens the page with that size picked. It is read live
+   from Wix Stores (kept 15 minutes), and Merchant Center fetches it every day: a product added, edited,
+   discounted, sold out or hidden in the Wix dashboard reaches Google on its own. */
+const FEED_CATEGORY = "Apparel & Accessories > Clothing";
+const FEED_MINUTES = 15;
+const COLOUR_WORDS = ["black", "white", "off white", "ivory", "cream", "beige", "gold", "golden", "silver", "grey", "gray",
+  "red", "maroon", "burgundy", "wine", "pink", "baby pink", "rose", "rani pink", "peach", "coral", "orange", "rust", "mustard",
+  "yellow", "lime", "green", "olive", "olive green", "mint", "sea green", "emerald", "bottle green", "teal", "aqua",
+  "turquoise", "sky blue", "blue", "navy", "navy blue", "royal blue", "powder blue", "purple", "lilac", "lavender", "mauve",
+  "magenta", "violet", "plum", "brown", "copper"];
+// A colour named in the product's name ("Maroon Floral Lehenga" -> Maroon), for products without a Colour option
+function nameColour(name) {
+  const n = " " + String(name || "").toLowerCase().replace(/[^a-z]+/g, " ") + " ";
+  let best = "";
+  COLOUR_WORDS.forEach((c) => { if (n.indexOf(" " + c + " ") >= 0 && c.length > best.length) best = c; });
+  return best.replace(/\b\w/g, (m) => m.toUpperCase());
+}
+const amountOf = (x) => Number(x && x.amount) || 0;
+const feedPrice = (n, cur) => n.toFixed(2) + " " + cur;
+
+function feedItems(p) {
+  const name = String(p.name || "").trim();
+  if (!name || !p.slug) return [];
+  const productUrl = SITE + "/product?p=" + encodeURIComponent(p.slug);
+  const cur = p.currency || "INR";
+  const desc = cut(plain(p.plainDescription) || name + " by " + BRAND + ".", 4900);
+  const seen = {};
+  const images = [p.media && p.media.main].concat((p.media && p.media.itemsInfo && p.media.itemsInfo.items) || [])
+    .map((m) => photo(m, 1200, 1600)).filter((u) => u && !seen[u] && (seen[u] = 1));
+  const choice = {};   // optionId -> choiceId -> { o, c }
+  (p.options || []).forEach((o) => { choice[o.id] = {}; ((o.choicesSettings && o.choicesSettings.choices) || []).forEach((c) => { choice[o.id][c.choiceId] = { o, c }; }); });
+  let variants = ((p.variantsInfo && p.variantsInfo.variants) || []).filter((v) => v.visible !== false);
+  if (!variants.length) variants = [{ id: p.id, price: { actualPrice: p.actualPriceRange && p.actualPriceRange.minValue,
+    compareAtPrice: p.compareAtPriceRange && p.compareAtPriceRange.minValue },
+    inventoryStatus: { inStock: !(p.inventory && p.inventory.availabilityStatus === "OUT_OF_STOCK") } }];
+  const group = variants.length > 1 ? String(p.id || p.slug) : "";
+  const used = {};
+  return variants.map((v) => {
+    const picks = (v.choices || []).map((x) => x.optionChoiceIds && (choice[x.optionChoiceIds.optionId] || {})[x.optionChoiceIds.choiceId]).filter(Boolean)
+      .sort((a, b) => isColourOpt(b.o) - isColourOpt(a.o));
+    const colour = picks.filter((x) => isColourOpt(x.o))[0];
+    const size = picks.filter((x) => /size/i.test(x.o.name))[0];
+    const named = picks.filter((x) => x !== size).map((x) => x.c.name);   // colour, sleeves...: in the title
+    const own = colour ? (colour.c.linkedMedia || []).map((m) => photo(m, 1200, 1600)).filter(Boolean) : [];
+    const pics = own.concat(images.filter((u) => own.indexOf(u) < 0));
+    if (!pics.length && photo(v.media, 1200, 1600)) pics.push(photo(v.media, 1200, 1600));
+    const now = amountOf(v.price && v.price.actualPrice), was = amountOf(v.price && v.price.compareAtPrice);
+    let id = String(v.sku || v.id || p.id || p.slug).slice(0, 50);
+    if (used[id]) id = String(v.id || id + "-" + Object.keys(used).length).slice(0, 50);
+    used[id] = 1;
+    return { id, group, now, was, cur, desc, pics,
+      title: cut(name + (named.length ? " – " + named.join(" / ") : ""), 150),
+      link: productUrl + picks.map((x) => "&" + optKey(x.o.name) + "=" + encodeURIComponent(x.c.name)).join(""),
+      inStock: !(v.inventoryStatus && v.inventoryStatus.inStock === false),
+      brand: (p.brand && p.brand.name) || BRAND,
+      colour: colour ? colour.c.name : nameColour(name),
+      size: size ? size.c.name : "" };
+  }).filter((it) => it.now > 0 && it.pics.length);   // Google needs a price and a photo
+}
+
+function feedXml(items) {
+  const g = (k, v) => (v === "" || v == null ? "" : "      <g:" + k + ">" + esc(v) + "</g:" + k + ">\n");
+  const item = (it) => "    <item>\n" + g("id", it.id) + "      <title>" + esc(it.title) + "</title>\n"
+    + "      <description>" + esc(it.desc) + "</description>\n" + "      <link>" + esc(it.link) + "</link>\n"
+    + g("image_link", it.pics[0]) + it.pics.slice(1, 11).map((u) => g("additional_image_link", u)).join("")
+    + g("availability", it.inStock ? "in_stock" : "out_of_stock")
+    + (it.was > it.now ? g("price", feedPrice(it.was, it.cur)) + g("sale_price", feedPrice(it.now, it.cur)) : g("price", feedPrice(it.now, it.cur)))
+    + g("brand", it.brand) + g("condition", "new") + g("identifier_exists", "no")
+    + g("google_product_category", FEED_CATEGORY) + g("gender", "female") + g("age_group", "adult")
+    + g("color", it.colour) + g("size", it.size) + g("item_group_id", it.group)
+    + "    </item>\n";
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">\n  <channel>\n'
+    + "    <title>" + BRAND + "</title>\n    <link>" + SITE + "/</link>\n    <description>" + BRAND + " products</description>\n"
+    + items.map(item).join("") + "  </channel>\n</rss>\n";
+}
+
+let feedCache = null;
+async function productFeed(fetchImpl) {
+  try {
+    if (!feedCache || feedCache.until < Date.now()) {
+      const slugs = (await allProducts(fetchImpl)).map((p) => p.slug).filter(Boolean);
+      const full = [];
+      for (let i = 0; i < slugs.length; i += 8) {   // each product's sizes, stock and sale prices
+        full.push.apply(full, await Promise.all(slugs.slice(i, i + 8).map((s) => productSeo(s, fetchImpl))));
+      }
+      const items = [];
+      full.filter(Boolean).forEach((p) => items.push.apply(items, feedItems(p)));
+      feedCache = { xml: feedXml(items), until: Date.now() + FEED_MINUTES * 60 * 1000 };
+    }
+  } catch (e) {
+    // Better no answer than a short list: Merchant Center keeps yesterday's products when a fetch fails
+    console.error("product feed failed:", e && e.message);
+    return new Response("Product feed is briefly unavailable.", { status: 503, headers: { "Retry-After": "600", "Cache-Control": "no-store" } });
+  }
+  return new Response(feedCache.xml, { status: 200, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=900" } });
 }
 """
 

@@ -214,4 +214,42 @@ say(pg.status === 200 && pg.type.startsWith("application/xml") && pg.html.includ
   && pg.html.includes("product?p=a%26b") && pg.html.includes("<image:title>A &amp; B</image:title>"), "/sitemaps/site.xml lists pages, collections and every product");
 say(pg.html.includes("<loc>" + CURL + "</loc>") && pg.html.includes("<loc>" + CURL + "&amp;colour=Emerald</loc>") && pg.html.includes("<loc>" + CURL + "&amp;colour=Maroon</loc>")
   && pg.html.includes("<image:title>Coloured Lehenga – Emerald</image:title>") && !pg.html.includes("size="), "the sitemap lists each colour page too (but no size pages)");
+// Google Merchant Center feed: one item per size (and colour), read live from Wix
+pg = await get("/feeds/google-products.xml", wixStub([PRODUCT], { down: true }).f);
+say(pg.status === 503, "the product feed says 'try later' when Wix is down (Merchant Center keeps yesterday's products)");
+const SALE = Object.assign({}, PRODUCT, { id: "ps", slug: "teal-bloom-lehenga", name: "Teal Bloom Lehenga",
+  options: [
+    { id: "sz", name: "Size", choicesSettings: { choices: [{ choiceId: "s", name: "S" }, { choiceId: "m", name: "M" }] } },
+    { id: "sl", name: "Sleeves", choicesSettings: { choices: [{ choiceId: "f", name: "Full" }] } }],
+  variantsInfo: { variants: [
+    { id: "t1", sku: "SS-T-1", choices: [{ optionChoiceIds: { optionId: "sz", choiceId: "s" } }, { optionChoiceIds: { optionId: "sl", choiceId: "f" } }],
+      price: { actualPrice: { amount: "2999.00" }, compareAtPrice: { amount: "5000.00" } }, inventoryStatus: { inStock: true } },
+    { id: "t2", sku: "SS-T-1", choices: [{ optionChoiceIds: { optionId: "sz", choiceId: "m" } }, { optionChoiceIds: { optionId: "sl", choiceId: "f" } }],
+      price: { actualPrice: { amount: "2999.00" }, compareAtPrice: { amount: "2999.00" } }, inventoryStatus: { inStock: false } },
+    { id: "t3", visible: false, choices: [], price: { actualPrice: { amount: "1.00" } } }] } });
+const HIDDEN = Object.assign({}, PRODUCT, { id: "ph", slug: "hidden-one", visible: false });
+w = wixStub([PRODUCT, SALE, COLOURED, HIDDEN]);
+pg = await get("/feeds/google-products.xml", w.f);
+const items = pg.html.split("<item>").slice(1).map((x) => {
+  const g = (k) => ((x.match(new RegExp("<(?:g:)?" + k + ">([^<]*)</")) || [])[1] || "").replace(/&amp;/g, "&");
+  return { id: g("id"), title: g("title"), link: g("link"), price: g("price"), sale: g("sale_price"), avail: g("availability"),
+    colour: g("color"), size: g("size"), group: g("item_group_id"), image: g("image_link"), extra: (x.match(/additional_image_link/g) || []).length / 2 };
+});
+say(pg.status === 200 && pg.type.startsWith("application/xml") && pg.html.includes('xmlns:g="http://base.google.com/ns/1.0"') && items.length === 6,
+  "/feeds/google-products.xml is an RSS feed with one item per visible variant, skipping hidden products and variants");
+const [plainItem, t1, t2] = items;
+say(plainItem.id === "p1" && plainItem.price === "13995.00 INR" && !plainItem.sale && plainItem.avail === "in_stock" && plainItem.group === ""
+  && plainItem.colour === "Black" && plainItem.link === PURL && plainItem.image.includes("a36d79_main~mv2") && plainItem.extra === 1,
+  "a product without variants is one item, with its colour taken from its name");
+say(t1.id === "SS-T-1" && t1.price === "5000.00 INR" && t1.sale === "2999.00 INR" && t1.size === "S" && t1.title === "Teal Bloom Lehenga – Full"
+  && t1.colour === "Teal" && t1.group === "ps" && t1.link === "https://www.sanjhshringar.com/product?p=teal-bloom-lehenga&size=S&sleeves=Full",
+  "a discounted size shows its full price and sale price, with its size, option in the title and a link that picks it");
+say(t2.id === "t2" && t2.avail === "out_of_stock" && t2.price === "2999.00 INR" && !t2.sale, "a repeated SKU falls back to the variant id; sold-out sizes are out of stock");
+const em = items.find((i) => i.id === "SS-1");
+say(em && em.colour === "Emerald" && em.title === "Coloured Lehenga – Emerald" && em.size === "M" && em.image.includes("a36d79_back~mv2")
+  && em.link === CURL + "&colour=Emerald&size=M", "a colour variant uses the colour's own photo and links to its colour page");
+const callsBefore = w.calls.length;
+await get("/feeds/google-products.xml", w.f);
+say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of asking Wix every time");
+
 if (failed) process.exitCode = 1;
