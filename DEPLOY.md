@@ -46,4 +46,4 @@ npm run release          # build + test + publish to the live site
 - The site's content (products, photos, text, brides) comes from Wix at page load. Editing it in the Wix dashboard needs no deploy.
 - **Clean addresses** (`/shop?c=bridal`, `/product?p=…`, `/about`): `tools/build.py` also generates `server/entry.mjs`, a small worker that Wix runs for any address without a file. It serves the right page and shows a 404 page for unknown addresses. Old `.html` links still work. Links typed into the Wix CMS as `shop.html?c=…` are cleaned in the browser automatically.
 - **Local preview:** `npm run serve`, then open http://127.0.0.1:8090 (same clean addresses as the live site).
-- **Don't use the old ZIP upload** (Edit Frontend → Update Site) any more. It can't include the worker, so `/shop` and the other clean addresses would show "Page wasn't found".
+- **Don't use Wix's Edit Frontend → Update Site (ZIP upload).** It can't include the worker, so `/shop` and the other clean addresses would show "Page wasn't found".
