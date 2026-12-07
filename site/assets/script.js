@@ -14,7 +14,7 @@
   var COLS = window.SS_COLLECTIONS || {};
   var WA_NUMBER = "91XXXXXXXXXX";               // ← your WhatsApp number (country code, no +)
   var WA = "https://wa.me/" + WA_NUMBER;
-  var EMAIL = "sanjhshringar.shopify@gmail.com";
+  var EMAIL = "sanjhshringarofficial@gmail.com";
   var W = window.SSWix && window.SSWix.enabled ? window.SSWix : null;
   var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   var $ = function (s, r) { return (r || document).querySelector(s); };
