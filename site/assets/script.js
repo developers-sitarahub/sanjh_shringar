@@ -107,10 +107,7 @@
 
   function setShopMeta(meta) {
     if (!meta) return;
-    $("[data-shop-title]").textContent = meta.title;
-    $("[data-shop-eyebrow]").textContent = meta.eyebrow;
-    $("[data-shop-intro]").textContent = meta.intro;
-    $("[data-shop-crumb]").textContent = meta.title;
+    var t = $("[data-shop-title]"); if (t) t.textContent = meta.title; // hidden heading, for Google and screen readers
     // The server already gives collection pages a search title (tools/build_worker.py); keep it
     if (/^Shop \|/.test(document.title)) document.title = meta.title + " | Sanjh Shringar";
   }
@@ -287,16 +284,6 @@
         var n = $("[data-hero-name]", hero); if (n) n.textContent = hp.name;
         var pr = $("[data-hero-price]", hero); if (pr) { pr.textContent = inr(hp.price); pr.removeAttribute("data-price-of"); }
       }
-    }
-
-    // Shop banner: the image set on that collection's Wix Stores category (a CMS shop.banner photo wins)
-    var shopBanner = $("[data-shop-banner]");
-    if (shopBanner && !get("shop.banner", "image") && W && W.collectionImage) {
-      var bCol = params.get("c") || "all";
-      W.collectionImage(bCol).then(function (src) {
-        var f = src ? null : P.filter(function (p) { return inColl(p, bCol) && p.images[0]; })[0];
-        if (src || f) { shopBanner.src = src || f.images[0]; shopBanner.hidden = false; }
-      });
     }
 
     // Empty CMS photo slots: a photo from the slot's Wix collection
