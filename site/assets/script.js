@@ -115,6 +115,20 @@
   /* ---------- Loading skeletons ---------- */
   function skeletons(n) { var s = ""; for (var i = 0; i < n; i++) s += '<div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>'; return s; }
   $$("[data-grid]").forEach(function (g) { g.innerHTML = skeletons(+g.getAttribute("data-limit") || 4); });
+
+  // (Bridal Circle, Lookbook, reels and the shop grid have stand-ins written into their HTML, so they
+  //  show even before this script has downloaded on a slow connection.)
+
+  // Photos: mark each <img> once it has loaded (or failed), so its box stops shimmering and it fades in
+  document.addEventListener("load", function (e) {
+    var t = e.target; if (t && t.tagName === "IMG") { t.classList.add("is-loaded"); t.classList.remove("is-failed"); }
+  }, true);
+  document.addEventListener("error", function (e) { var t = e.target; if (t && t.tagName === "IMG") t.classList.add("is-failed"); }, true);
+  function markLoaded() { $$("img").forEach(function (im) { if (im.complete && im.naturalWidth) im.classList.add("is-loaded"); }); }
+  markLoaded(); window.addEventListener("load", markLoaded);
+
+  // Banner: start the phone frame in the right shape (remembered from the last visit) so nothing jumps
+  try { if (localStorage.getItem("ss.bannerMobile") === "1") { var bm0 = $(".x-banner"); if (bm0) bm0.classList.add("has-mobile"); } } catch (e) { /* private mode */ }
   if ($("[data-shop-grid]")) {
     $("[data-shop-grid]").innerHTML = skeletons(6);
     var initCol = params.get("c") || "all";
@@ -173,7 +187,7 @@
     : Promise.resolve([]);
 
   Promise.all([source, contentP]).then(function (r) { boot(r[0], r[1]); });
-  Promise.all([source, contentP, bridesP]).then(function (r) { applySiteContent(r[0], r[1]); applyBrides(r[2], r[0], r[1]); cleanLinks(); });
+  Promise.all([source, contentP, bridesP]).then(function (r) { applySiteContent(r[0], r[1]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
 
   // "<section>.count" in Homepage Content: how many items a homepage section shows
   function countFor(el, C) {
@@ -245,7 +259,9 @@
     var bText = $(".x-banner [data-hero-text]");
     if (bText) {
       var banner = bText.closest(".x-banner"), heroRow = C["hero.image"] || {};
-      if (get("hero.mobile", "image")) banner.classList.add("has-mobile");
+      var hasMob = !!get("hero.mobile", "image");
+      banner.classList.toggle("has-mobile", hasMob);
+      try { localStorage.setItem("ss.bannerMobile", hasMob ? "1" : "0"); } catch (e) { /* private mode */ }
       var bH = $(".x-banner__title", bText), hTitle = get("hero.title", "text").trim();
       if (bH && hTitle) bH.innerHTML = md(hTitle);
       var bBtn = $("[data-banner-btn]", bText), bLabel = get("hero.button", "text").trim();
@@ -298,7 +314,8 @@
       var list = P.filter(function (p) { return inCat(p, box.getAttribute("data-home-list")); });
       if (!list.length) list = P.filter(function (p) { return inColl(p, box.getAttribute("data-home-fallback")); });
       list = list.slice(0, countFor(box, C));
-      if (!list.length) { hideSection(box); return; }
+      box.removeAttribute("aria-busy");
+      if (!list.length) { box.innerHTML = ""; hideSection(box); return; }
       var tpl = box.getAttribute("data-tpl");
       box.innerHTML = list.map(function (p, i) {
         var delay = ' data-delay="' + (i % 3) * 80 + '"';

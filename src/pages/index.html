@@ -36,23 +36,23 @@ BODY: home
     <div class="x-tiles">
       <a href="/shop?c=bridal" class="x-tile x-tile--lg reveal">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.1" data-img-fallback="bridal" hidden></div>
-        <div class="x-tile__label"><span>01</span><h2>The Bride</h2></div>
+        <div class="x-tile__label"><h2>The Bride</h2></div>
       </a>
       <a href="/shop?c=bridesmaids" class="x-tile reveal" data-delay="80">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.2" data-img-fallback="bridesmaids" hidden></div>
-        <div class="x-tile__label"><span>02</span><h2>Bridesmaids</h2></div>
+        <div class="x-tile__label"><h2>Bridesmaids</h2></div>
       </a>
       <a href="/shop?c=modest" class="x-tile reveal" data-delay="160">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.3" data-img-fallback="modest" hidden></div>
-        <div class="x-tile__label"><span>03</span><h2>Modest Edit</h2></div>
+        <div class="x-tile__label"><h2>Modest Edit</h2></div>
       </a>
       <a href="/shop?c=indo-western" class="x-tile reveal" data-delay="80">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.4" data-img-fallback="indo-western" hidden></div>
-        <div class="x-tile__label"><span>04</span><h2>Cocktail</h2></div>
+        <div class="x-tile__label"><h2>Cocktail</h2></div>
       </a>
       <a href="/shop?c=under-3k" class="x-tile reveal" data-delay="160">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.5" data-img-fallback="under-3k" hidden></div>
-        <div class="x-tile__label"><span>05</span><h2>Under ₹3k</h2></div>
+        <div class="x-tile__label"><h2>Under ₹3k</h2></div>
       </a>
     </div>
   </div>
@@ -70,7 +70,13 @@ BODY: home
       </div>
     </div>
   </div>
-  <div class="rail" id="bridal-rail" data-grid data-collection="bridal" data-category="Homepage Wedding Edit" data-limit="8"></div>
+  <div class="rail" id="bridal-rail" data-grid data-collection="bridal" data-category="Homepage Wedding Edit" data-limit="8">
+    <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
+    <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
+    <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
+    <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
+    <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
+  </div>
 </section>
 
 <!-- ============ BRIDAL CIRCLE ============ -->
@@ -79,7 +85,13 @@ BODY: home
     <div class="x-head x-head--center">
       <h2 class="x-h2">One palette.<br><em>Your whole circle.</em></h2>
     </div>
-    <div class="x-circle" data-home-list="Homepage Bridal Circle" data-home-fallback="bridesmaids" data-tpl="circle" data-limit="5"></div>
+    <div class="x-circle" data-home-list="Homepage Bridal Circle" data-home-fallback="bridesmaids" data-tpl="circle" data-limit="5" aria-busy="true">
+      <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
+      <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
+      <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
+      <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
+      <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
+    </div>
     <div class="x-center">
       <a href="/shop?c=bridesmaids" class="btn btn--primary">Shop Bridesmaids</a>
     </div>
@@ -93,7 +105,13 @@ BODY: home
       <h2 class="x-h2">Tradition, <em>rewritten</em></h2>
       <a href="/shop" class="x-link x-link--light"><span>Shop the looks</span> <svg class="icon"><use href="#i-arrow"/></svg></a>
     </div>
-    <div class="lookbook" data-home-list="Homepage Lookbook" data-home-fallback="all" data-tpl="lookbook" data-limit="5"></div>
+    <div class="lookbook" data-home-list="Homepage Lookbook" data-home-fallback="all" data-tpl="lookbook" data-limit="5" aria-busy="true">
+      <a class="lookbook__item lookbook__item--tall is-skel" aria-hidden="true"><div class="media skel"></div></a>
+      <a class="lookbook__item is-skel" aria-hidden="true"><div class="media skel"></div></a>
+      <a class="lookbook__item is-skel" aria-hidden="true"><div class="media skel"></div></a>
+      <a class="lookbook__item is-skel" aria-hidden="true"><div class="media skel"></div></a>
+      <a class="lookbook__item is-skel" aria-hidden="true"><div class="media skel"></div></a>
+    </div>
   </div>
 </section>
 
@@ -112,7 +130,11 @@ BODY: home
       <a class="x-link" href="https://www.instagram.com/sanjhshringar/" target="_blank" rel="noopener"><svg class="icon"><use href="#i-insta"/></svg> Follow us</a>
     </div>
 
-    <div class="reels__grid" data-reels-grid hidden></div>
+    <div class="reels__grid" data-reels-grid>
+      <div class="reel-slot" aria-hidden="true"><div class="reel skel"></div></div>
+      <div class="reel-slot" aria-hidden="true"><div class="reel skel"></div></div>
+      <div class="reel-slot" aria-hidden="true"><div class="reel skel"></div></div>
+    </div>
 
     <div class="reels-cta">
       <span class="reels-cta__icon" aria-hidden="true"><svg class="icon"><use href="#i-insta"/></svg></span>

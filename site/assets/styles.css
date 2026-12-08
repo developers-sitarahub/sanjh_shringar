@@ -996,7 +996,6 @@ ol.pol-list li::before { content: counter(pol-step); left: 0; top: 0; width: 26p
   position: absolute; left: clamp(18px, 2vw, 28px); right: clamp(18px, 2vw, 28px); bottom: clamp(18px, 2vw, 26px);
   display: grid; grid-template-columns: auto 1fr auto; align-items: end; column-gap: 12px; color: var(--ivory);
 }
-.x-tile__label span { font-size: 11px; letter-spacing: .2em; color: var(--gold-soft); font-weight: 600; padding-bottom: .45em; }
 .x-tile__label h2 {
   color: var(--ivory); font-weight: 400; font-size: clamp(1.5rem, 1.1rem + 1.2vw, 2.4rem); line-height: 1.05;
   text-wrap: balance; overflow-wrap: anywhere;
@@ -1161,6 +1160,29 @@ ol.pol-list li::before { content: counter(pol-step); left: 0; top: 0; width: 26p
 .cart__body.is-busy { opacity: .55; pointer-events: none; transition: opacity var(--dur); }
 button[data-checkout][disabled] { opacity: .7; cursor: progress; }
 @media (prefers-reduced-motion: reduce) { .card--skel .card__media, .card--skel span, .skel-box, .skel-line { animation: none; } }
+
+/* ---------- Loading placeholders for every photo ----------
+   A photo box shimmers until its photo has loaded (script.js marks <img> with .is-loaded), then the
+   photo fades in. Boxes still empty once Wix has answered (body.is-content-ready) stop shimmering.
+   .skel = a stand-in block drawn before Wix answers (Bridal Circle, Lookbook, reels). */
+.skel,
+:is(.media, .card__media, .insta a, .reel, .x-banner picture):has(> img:first-child:not(.is-loaded):not(.is-failed)) {
+  background-image: linear-gradient(90deg, var(--skel-a, var(--cream)) 0%, var(--skel-b, var(--sand)) 50%, var(--skel-a, var(--cream)) 100%);
+  background-size: 200% 100%; animation: skel 1.4s linear infinite;
+}
+.is-content-ready :is(.media, .card__media, .insta a, .reel, .x-banner picture):has(> img[hidden]) { background-image: none; animation: none; }
+/* On dark blocks the shimmer is dark too */
+.x-tile, .x-section--dark { --skel-a: #3A1A2C; --skel-b: #542640; }
+:is(.media, .card__media, .insta a, .reel, .x-banner picture) > img:first-child:not(.is-loaded) { opacity: 0; }
+:is(.media, .card__media, .insta a, .reel, .x-banner picture) > img:first-child.is-loaded { animation: img-in .5s var(--ease); }
+@keyframes img-in { from { opacity: 0; } to { opacity: 1; } }
+/* Stand-ins keep the real layout's shape */
+.x-circle .skel-line { width: 56px; height: 10px; }
+.lookbook__item.is-skel .media { border-radius: inherit; }
+@media (prefers-reduced-motion: reduce) {
+  .skel, :is(.media, .card__media, .insta a, .reel, .x-banner picture) { animation: none !important; }
+  :is(.media, .card__media, .insta a, .reel, .x-banner picture) > img:first-child.is-loaded { animation: none; }
+}
 
 /* ==========================================================================
    BRIDE GALLERY  (Wix CMS collection "Brides")
@@ -1341,7 +1363,6 @@ em { font-style: italic; }
 .x-tile { background: var(--maroon-ink); border-radius: 2px; }
 .x-tile::after { background: linear-gradient(0deg, rgba(42, 15, 31, .82) 0%, rgba(42, 15, 31, .3) 34%, rgba(42, 15, 31, 0) 60%); }
 .x-tile:hover::after { background: linear-gradient(0deg, rgba(122, 14, 58, .88) 0%, rgba(122, 14, 58, .35) 40%, rgba(122, 14, 58, .04) 72%); }
-.x-tile__label span { color: var(--gold-soft); }
 
 /* Card hover: name turns rani pink, image lifts */
 .card__media { border-radius: 2px; }
@@ -1386,13 +1407,16 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
    frame; without it phones show the desktop banner whole at 2:1. Another shape is trimmed evenly.
    A product photo standing in for a missing banner (is-fallback) is portrait on phones. */
 .x-banner { background: var(--blush, #FBE6EE); }
-.x-banner__link, .x-banner picture { display: block; }
-.x-banner img { display: block; width: 100%; height: auto; aspect-ratio: 2 / 1; object-fit: cover; }
+.x-banner__link { display: block; }
+/* The frame keeps its shape before the picture arrives, so the page doesn't jump (it shimmers meanwhile) */
+.x-banner picture { display: block; aspect-ratio: 2 / 1; overflow: hidden; }
+.x-banner img { display: block; width: 100%; height: 100%; object-fit: cover; }
 .x-banner.is-fallback img { object-position: center 22%; }
 @media (max-width: 760px) {
-  .x-banner.is-fallback img { aspect-ratio: 4 / 5; }
-  .x-banner.has-mobile img { aspect-ratio: 4 / 5; object-fit: cover; object-position: center; }
+  .x-banner.is-fallback picture, .x-banner.has-mobile picture { aspect-ratio: 4 / 5; }
+  .x-banner.has-mobile img { object-position: center; }
 }
+.is-content-ready .x-banner picture:has(> img[hidden]) { display: none; } /* no banner in Wix at all */
 
 /* Banner text (kicker, headline, button) from the CMS. Computers: over the image.
    Phones: in a band under the image, so it never hides a small banner.
@@ -1462,7 +1486,6 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
 }
 .x-tile:hover::before { inset: 14px; border-color: var(--gold-soft); }
 .x-tile__label { justify-content: center; text-align: center; grid-template-columns: auto; justify-items: center; row-gap: 6px; z-index: 2; }
-.x-tile__label span { padding-bottom: 0; }
 .x-tile__label::after { display: none; }
 
 /* ---------- Product cards: arched portraits with a pink inner frame ---------- */
