@@ -38,5 +38,4 @@ For a customer's reel, the reel must be public. Only feature it once the custome
 3. **Permissions:** Who can view content → **Anyone**. Add, update and delete → **Admin**.
 4. Refresh the homepage. The three reels appear in order.
 
-To move the whole section or hide it, use `reels.order` and `reels.show` rows in Homepage Content
-(see `EDIT-HOMEPAGE.md`).
+The section's place on the homepage is fixed in the site's code. With no reels it hides itself.

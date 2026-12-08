@@ -8,7 +8,7 @@ The collection is already set up and visitors can see it. You only add, edit or 
 
 | Place | What shows |
 |---|---|
-| Homepage photo row (**#SanjhShringarBride**) | Entries with **Show on Homepage** ticked. If none are ticked, the first ones. How many: the `insta.count` row in Homepage Content (max 6). |
+| Homepage photo row (**#SanjhShringarBride**) | Entries with **Show on Homepage** ticked. If none are ticked, the first ones. Up to 6. |
 | Homepage review section | Every entry that has **Her review** filled in: photo, review, stars, her name and the outfit. Several reviews take turns every 7 seconds. Hidden when no entry has a review. |
 | Our Story page → "Our brides" | Every entry, with caption, review and a link to the outfit. |
 

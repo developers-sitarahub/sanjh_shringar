@@ -3,58 +3,54 @@ DESC: Bridal lehengas, bridesmaid outfits and modest ethnic wear, made to your m
 BODY: home
 ---
 <!--
-  WIX-EDITABLE HOMEPAGE
-  Everything below shows the built-in defaults. When the site is connected to Wix:
-   • data-cms="key"        text from the CMS collection "HomepageContent" (Title = key, Text field)
-                           *word* = italic, | = line break
-   • data-cms-href="key"   link from that row's Link field
-   • data-cms-img="key"    photo from that row's Image field
-   • data-cms-section="x"  hidden when the row "x.show" has Text = no
-                           "x.order" (1, 2, 3…) sets the section order, "x.count" how many items it shows
-   • data-home-hero        dress from the Wix Stores category "Homepage Hero"
-   • data-home-list="Cat"  products from that Wix Stores category
-   • data-price-of="slug"  live price of that product
+  HOMEPAGE
+  Headings, buttons, links, section order and how many products each section shows are set here
+  in the code. From Wix come only the product-related parts:
+   • the banner: Homepage Content rows "hero.image" (desktop; its Link = where a click goes)
+     and "hero.mobile" (phones)
+   • data-home-hero / data-home-list / data-category: products from those Wix Stores categories
+   • the #SanjhShringarBride row and reviews: CMS "Brides"; reels: CMS "Reels"
+   • data-price-of="slug": live price of that product
 -->
-<!-- ============ HERO (full-bleed) ============ -->
-<section class="x-hero" data-home-hero="Homepage Hero" data-home-fallback="bridal" data-cms-section="hero">
-  <div class="x-hero__media">
-    <img alt="" fetchpriority="high" data-hero-img data-cms-img="hero.image" data-img-fallback="bridal" hidden>
-  </div>
-  <div class="container x-hero__content">
-    <p class="x-kicker" data-cms="hero.kicker"></p>
-    <h1 class="x-display" data-cms="hero.title"></h1>
-    <div class="x-hero__actions">
-      <a href="/shop?c=bridal" class="btn btn--light" data-cms="hero.button1" data-cms-href="hero.button1"></a>
+<!-- ============ HERO BANNER (one image, shown whole; phones get their own image) ============ -->
+<section class="x-banner text-off" data-home-hero="Homepage Hero" data-home-fallback="bridal" data-cms-section="hero">
+  <a href="/shop?c=bridal" class="x-banner__link" data-cms-href="hero.image">
+    <picture>
+      <source media="(max-width: 760px)" data-cms-srcset="hero.mobile">
+      <img alt="" fetchpriority="high" data-hero-img data-cms-img="hero.image" data-whole hidden>
+    </picture>
+  </a>
+  <!-- The banner's words are in the picture; this heading is for Google and screen readers only -->
+  <div class="x-banner__text" data-hero-text>
+    <div class="container x-banner__inner">
+      <h1 class="x-banner__title">Adorned for your <em>golden hour</em></h1>
     </div>
   </div>
-  <a href="/product" class="x-hero__tag" data-hero-link hidden>
-    <span data-hero-name></span><strong data-hero-price></strong>
-  </a>
 </section>
 
 <!-- ============ CATEGORY TILES ============ -->
 <section class="x-section x-section--tiles" data-cms-section="tiles">
   <div class="container">
     <div class="x-tiles">
-      <a href="/shop?c=bridal" class="x-tile x-tile--lg reveal" data-cms-href="tile.1">
+      <a href="/shop?c=bridal" class="x-tile x-tile--lg reveal">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.1" data-img-fallback="bridal" hidden></div>
-        <div class="x-tile__label"><span>01</span><h2 data-cms="tile.1"></h2></div>
+        <div class="x-tile__label"><span>01</span><h2>The Bride</h2></div>
       </a>
-      <a href="/shop?c=bridesmaids" class="x-tile reveal" data-delay="80" data-cms-href="tile.2">
+      <a href="/shop?c=bridesmaids" class="x-tile reveal" data-delay="80">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.2" data-img-fallback="bridesmaids" hidden></div>
-        <div class="x-tile__label"><span>02</span><h2 data-cms="tile.2"></h2></div>
+        <div class="x-tile__label"><span>02</span><h2>Bridesmaids</h2></div>
       </a>
-      <a href="/shop?c=modest" class="x-tile reveal" data-delay="160" data-cms-href="tile.3">
+      <a href="/shop?c=modest" class="x-tile reveal" data-delay="160">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.3" data-img-fallback="modest" hidden></div>
-        <div class="x-tile__label"><span>03</span><h2 data-cms="tile.3"></h2></div>
+        <div class="x-tile__label"><span>03</span><h2>Modest Edit</h2></div>
       </a>
-      <a href="/shop?c=indo-western" class="x-tile reveal" data-delay="80" data-cms-href="tile.4">
+      <a href="/shop?c=indo-western" class="x-tile reveal" data-delay="80">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.4" data-img-fallback="indo-western" hidden></div>
-        <div class="x-tile__label"><span>04</span><h2 data-cms="tile.4"></h2></div>
+        <div class="x-tile__label"><span>04</span><h2>Cocktail</h2></div>
       </a>
-      <a href="/shop?c=under-3k" class="x-tile reveal" data-delay="160" data-cms-href="tile.5">
+      <a href="/shop?c=under-3k" class="x-tile reveal" data-delay="160">
         <div class="media"><img alt="" loading="lazy" data-cms-img="tile.5" data-img-fallback="under-3k" hidden></div>
-        <div class="x-tile__label"><span>05</span><h2 data-cms="tile.5"></h2></div>
+        <div class="x-tile__label"><span>05</span><h2>Under ₹3k</h2></div>
       </a>
     </div>
   </div>
@@ -64,9 +60,9 @@ BODY: home
 <section class="x-section x-section--tight x-section--rail" data-cms-section="wedding">
   <div class="container">
     <div class="x-head">
-      <h2 class="x-h2" data-cms="wedding.title"></h2>
+      <h2 class="x-h2">The Wedding <em>Edit</em></h2>
       <div class="x-head__ctrl">
-        <a href="/shop?c=bridal" class="x-link" data-cms-href="wedding.link"><span data-cms="wedding.link"></span> <svg class="icon"><use href="#i-arrow"/></svg></a>
+        <a href="/shop?c=bridal" class="x-link"><span>View all</span> <svg class="icon"><use href="#i-arrow"/></svg></a>
         <button class="rail-btn" data-rail="bridal-rail" data-dir="-1" aria-label="Scroll left"><svg class="icon"><use href="#i-left"/></svg></button>
         <button class="rail-btn" data-rail="bridal-rail" data-dir="1" aria-label="Scroll right"><svg class="icon"><use href="#i-right"/></svg></button>
       </div>
@@ -79,11 +75,11 @@ BODY: home
 <section class="x-section" data-cms-section="circle">
   <div class="container">
     <div class="x-head x-head--center">
-      <h2 class="x-h2" data-cms="circle.title"></h2>
+      <h2 class="x-h2">One palette.<br><em>Your whole circle.</em></h2>
     </div>
     <div class="x-circle" data-home-list="Homepage Bridal Circle" data-home-fallback="bridesmaids" data-tpl="circle" data-limit="5"></div>
     <div class="x-center">
-      <a href="/shop?c=bridesmaids" class="btn btn--primary" data-cms="circle.button1" data-cms-href="circle.button1"></a>
+      <a href="/shop?c=bridesmaids" class="btn btn--primary">Shop Bridesmaids</a>
     </div>
   </div>
 </section>
@@ -92,8 +88,8 @@ BODY: home
 <section class="x-section x-section--dark" data-cms-section="lookbook">
   <div class="container">
     <div class="x-head">
-      <h2 class="x-h2" data-cms="lookbook.title"></h2>
-      <a href="/shop" class="x-link x-link--light" data-cms-href="lookbook.link"><span data-cms="lookbook.link"></span> <svg class="icon"><use href="#i-arrow"/></svg></a>
+      <h2 class="x-h2">Tradition, <em>rewritten</em></h2>
+      <a href="/shop" class="x-link x-link--light"><span>Shop the looks</span> <svg class="icon"><use href="#i-arrow"/></svg></a>
     </div>
     <div class="lookbook" data-home-list="Homepage Lookbook" data-home-fallback="all" data-tpl="lookbook" data-limit="5"></div>
   </div>
@@ -103,14 +99,13 @@ BODY: home
 <!-- Reels come from the Wix CMS collection "Reels" (Reel Link, Sort Order, Show; see wix-kit/ADD-REELS.md).
      Each card shows the reel's current cover, fetched live from Instagram through /reel-cover/<id>
      (nothing stored), and opens the reel on Instagram. No reels in Wix = the card row is hidden.
-     data-order 8 = after the Lookbook (7), before Reviews (9); a "reels.order" / "reels.show" row in
-     Wix Homepage Content overrides it. -->
+-->
 <section class="x-section x-section--tight reels" data-cms-section="reels" data-order="8">
   <div class="container">
     <div class="x-head">
       <div>
         <span class="eyebrow">@sanjhshringar on Instagram</span>
-        <h2 class="x-h2" data-cms="reels.title" style="margin-top:14px">See it <em>move</em></h2>
+        <h2 class="x-h2" style="margin-top:14px">See it <em>move</em></h2>
       </div>
       <a class="x-link" href="https://www.instagram.com/sanjhshringar/" target="_blank" rel="noopener"><svg class="icon"><use href="#i-insta"/></svg> Follow us</a>
     </div>
@@ -133,7 +128,7 @@ BODY: home
 
 <!-- ============ QUOTE ============ -->
 <!-- Customer reviews: only from the "Brides" CMS entries that have "Her review" (rotating).
-     Hidden until one exists; quote.show = no always hides it. -->
+     Hidden until one exists. -->
 <section class="x-quote" data-cms-section="quote" data-default-hidden hidden>
   <div class="x-quote__img media"><img alt="" loading="lazy" data-review-img hidden></div>
   <figure class="x-quote__body reveal">
@@ -147,16 +142,15 @@ BODY: home
 <section class="x-section x-section--tight" data-cms-section="insta">
   <div class="container">
     <div class="x-head">
-      <h2 class="x-h2" data-cms="insta.title"></h2>
-      <a href="#" class="x-link" data-cms-href="insta.follow"><svg class="icon"><use href="#i-insta"/></svg> <span data-cms="insta.follow"></span></a>
+      <h2 class="x-h2">#SanjhShringar<em>Bride</em></h2>
     </div>
   </div>
-  <div class="insta insta--bleed" data-brides-row>
-    <a href="#" aria-label="Instagram post" data-cms-href="insta.1"><img alt="" loading="lazy" data-cms-img="insta.1" hidden></a>
-    <a href="#" aria-label="Instagram post" data-cms-href="insta.2"><img alt="" loading="lazy" data-cms-img="insta.2" hidden></a>
-    <a href="#" aria-label="Instagram post" data-cms-href="insta.3"><img alt="" loading="lazy" data-cms-img="insta.3" hidden></a>
-    <a href="#" aria-label="Instagram post" data-cms-href="insta.4"><img alt="" loading="lazy" data-cms-img="insta.4" hidden></a>
-    <a href="#" aria-label="Instagram post" data-cms-href="insta.5"><img alt="" loading="lazy" data-cms-img="insta.5" hidden></a>
-    <a href="#" aria-label="Instagram post" data-cms-href="insta.6"><img alt="" loading="lazy" data-cms-img="insta.6" hidden></a>
+  <div class="insta insta--bleed" data-brides-row data-limit="6">
+    <a href="#" aria-label="Instagram post"><img alt="" loading="lazy" hidden></a>
+    <a href="#" aria-label="Instagram post"><img alt="" loading="lazy" hidden></a>
+    <a href="#" aria-label="Instagram post"><img alt="" loading="lazy" hidden></a>
+    <a href="#" aria-label="Instagram post"><img alt="" loading="lazy" hidden></a>
+    <a href="#" aria-label="Instagram post"><img alt="" loading="lazy" hidden></a>
+    <a href="#" aria-label="Instagram post"><img alt="" loading="lazy" hidden></a>
   </div>
 </section>

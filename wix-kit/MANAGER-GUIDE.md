@@ -39,7 +39,7 @@ To remove a manager later: **Settings → Roles & Permissions → ⋯ next to th
 | Products, photos, prices, sizes, colours, stock | **Catalog → Store Products** |
 | Which category/collection a product is in | **Store Products → Categories** |
 | The fold-out panels on a product page (details, care, shipping…) | **CMS → Product Details** |
-| Homepage text, buttons, photos, section order | **CMS → Homepage Content** |
+| Homepage top banner pictures and their link | **CMS → Homepage Content** (rows `hero.image`, `hero.mobile`) |
 | Which products appear on the homepage | **Store Products → Categories → "Homepage …"** |
 | Bride / customer photos and reviews | **CMS → Brides** |
 | Instagram reels on the homepage | **CMS → Reels** |
@@ -157,15 +157,14 @@ which products. Customers type the code at checkout.
 
 | To change | Do this | Guide |
 |---|---|---|
-| Text, buttons, photos | **CMS → Homepage Content**: edit the **Text / Link / Image** of the row (never rename the **Title**) | `EDIT-HOMEPAGE.md` |
-| Show / hide a section | Row `<section>.show` → `yes` / `no` | `EDIT-HOMEPAGE.md` |
-| Section order | Row `<section>.order` → lower number = higher on the page | `EDIT-HOMEPAGE.md` |
-| Featured dress in the top photo | Put it **first** in category **Homepage Hero** | `EDIT-HOMEPAGE.md` |
+| Top banner (desktop and phone pictures, click link) | **CMS → Homepage Content**: rows `hero.image` and `hero.mobile` (never rename the **Title**) | `EDIT-HOMEPAGE.md` |
+| Featured dress when there's no banner picture | Put it **first** in category **Homepage Hero** | `EDIT-HOMEPAGE.md` |
 | Wedding Edit row / Bridal circle / Lookbook | Add products to categories **Homepage Wedding Edit / Homepage Bridal Circle / Homepage Lookbook** | `EDIT-HOMEPAGE.md` |
 | Bride photos and reviews | **CMS → Brides → + Add Item** | `ADD-BRIDE-PHOTOS.md` |
 | Instagram reels | **CMS → Reels → + Add Item**, paste the reel link | `ADD-REELS.md` |
 
-Text tricks in Homepage Content: `*word*` = italic, `|` = new line, empty text = hidden.
+Headings, button words, links, section order and how many products each section shows are set in
+the site's code: ask the developer to change them.
 
 Only post customer photos, reviews and reels the customer has agreed to share.
 
@@ -174,7 +173,7 @@ Only post customer photos, reviews and reels the customer has agreed to share.
 ## 5. Rules that keep the website working
 
 1. **Don't rename** CMS collections (Homepage Content, Product Details, Brides, Reels, Checkout
-   Cancellations, Saved Addresses), the **Title** keys in Homepage Content, or the store categories
+   Cancellations, Saved Addresses), the `hero.image` / `hero.mobile` rows in Homepage Content, or the store categories
    in section 2 step 3.
 2. **Don't change permissions** on CMS collections. Saved Addresses and Checkout Cancellations hold
    customers' personal data and must stay **Admin-only to view**.
@@ -192,7 +191,7 @@ Only post customer photos, reviews and reels the customer has agreed to share.
 | Product page has no detail panels | No row in **CMS → Product Details** |
 | Colour shows a plain circle | No photo connected to that colour choice |
 | A size can't be picked | Its stock is 0 |
-| Homepage section disappeared | Its `.show` row is `no`, or its category/collection is empty |
+| Homepage section disappeared | Its category/collection is empty (reviews and the bride row need entries in CMS → Brides) |
 | Old price not struck through | Use Wix's sale/discount setting, not a different price in the name |
 
 Anything else (site design, size chart, policy pages, errors): contact the developer.

@@ -151,10 +151,17 @@
       })
     : Promise.resolve(LOCAL);
 
-  // Homepage/site text and photos from the Wix CMS (empty object = keep built-in defaults)
+  /* Homepage Content (Wix CMS) holds only the banner: "hero.image" (desktop; its Link = where a
+     click goes) and "hero.mobile" (phones). All other wording, links, section order and product
+     counts are set in the pages' code, so other rows are ignored. */
+  var CMS_KEYS = ["hero.image", "hero.mobile"];
   var contentP = W && W.loadContent
-    ? W.loadContent((window.SS_WIX || {}).contentCollection).catch(function (e) {
-        console.warn("[Sanjh Shringar] Wix site content unavailable, using built-in text:", e.message);
+    ? W.loadContent((window.SS_WIX || {}).contentCollection).then(function (all) {
+        var C = {};
+        CMS_KEYS.forEach(function (k) { if (all && all[k]) C[k] = all[k]; });
+        return C;
+      }).catch(function (e) {
+        console.warn("[Sanjh Shringar] Wix banner unavailable:", e.message);
         return {};
       })
     : Promise.resolve({});
@@ -217,7 +224,8 @@
     });
     $$("[data-cms]").forEach(function (el) { var t = get(el.getAttribute("data-cms"), "text"); if (t) el.innerHTML = md(t); });
     $$("[data-cms-href]").forEach(function (el) { var l = get(el.getAttribute("data-cms-href"), "link"); if (l) el.setAttribute("href", l); });
-    $$("[data-cms-img]").forEach(function (el) { var i = get(el.getAttribute("data-cms-img"), "image"); if (i) { el.src = i; el.hidden = false; } });
+    $$("[data-cms-img]").forEach(function (el) { var i = get(el.getAttribute("data-cms-img"), el.hasAttribute("data-whole") ? "full" : "image"); if (i) { el.src = i; el.hidden = false; } });
+    $$("[data-cms-srcset]").forEach(function (el) { var i = get(el.getAttribute("data-cms-srcset"), "full"); if (i) el.setAttribute("srcset", i); });
 
     // Photos come only from Wix: a CMS photo if set, otherwise a product photo from the matching
     // Wix Stores collection (never repeated on the page). Nothing is typed into the site.
@@ -233,6 +241,23 @@
     }
     $$("[data-cms-img]").forEach(function (el) { if (!el.hidden && el.src) used[el.src] = 1; });
 
+    // Banner text from Wix: "hero.text" = show / left, center, right; empty or anything else = hidden
+    var bText = $(".x-banner [data-hero-text]");
+    if (bText) {
+      var banner = bText.closest(".x-banner"), mode = get("hero.text", "text").trim().toLowerCase();
+      if (get("hero.mobile", "image")) banner.classList.add("has-mobile");
+      if (/^(show|yes|on|true|1|left|center|centre|middle|right)$/.test(mode)) {
+        banner.classList.remove("text-off");
+        if (/^(center|centre|middle)$/.test(mode)) banner.classList.add("text-center");
+        else if (mode === "right") banner.classList.add("text-right");
+      } else {
+        banner.classList.add("text-off");
+        $$(".x-kicker, .x-hero__actions", bText).forEach(function (el) { el.hidden = true; }); // headline stays for Google only
+      }
+    }
+    var bImg = $(".x-banner [data-hero-img]");
+    var bTitle = $(".x-banner .x-banner__title");
+    if (bImg && !bImg.alt && bTitle) bImg.alt = bTitle.textContent.replace(/\s+/g, " ").trim();
     // Hero dress: the "Homepage Hero" category, else the first piece in its collection (Bridal)
     var hero = $("[data-home-hero]");
     if (hero) {
@@ -240,7 +265,12 @@
         || P.filter(function (p) { return inColl(p, hero.getAttribute("data-home-fallback")) && p.images[0]; })[0];
       if (hp) {
         var hImg = $("[data-hero-img]", hero);
-        if (hImg && !get("hero.image", "image") && hp.images[0]) { hImg.src = hp.images[0]; hImg.alt = hp.name; hImg.hidden = false; used[hp.images[0]] = 1; }
+        if (hImg && !get("hero.image", "image") && hp.images[0]) {
+          hImg.src = hp.images[0]; hImg.alt = hp.name; hImg.hidden = false; used[hp.images[0]] = 1;
+          hero.classList.add("is-fallback");
+          if (get("hero.mobile", "image")) hero.classList.add("has-mobile");
+          var hLink = $(".x-banner__link", hero); if (hLink && !get("hero.image", "link")) hLink.setAttribute("href", pdpUrl(hp));
+        }
         var tagEl = $("[data-hero-link]", hero);
         if (tagEl) { tagEl.setAttribute("href", pdpUrl(hp)); tagEl.hidden = false; }
         var n = $("[data-hero-name]", hero); if (n) n.textContent = hp.name;

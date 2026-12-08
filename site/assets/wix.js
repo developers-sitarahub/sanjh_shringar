@@ -112,12 +112,12 @@
     var m = v.match(/^https:\/\/static\.wixstatic\.com\/media\/([^\/?#]+)/);
     return m ? m[1] : "";
   }
-  function img(v, w, h) {
+  function img(v, w, h, mode) { // mode "fit" = whole picture scaled down, never cropped
     var raw = rawMedia(v); if (!raw) return "";
     var f = fileId(raw);
     // Ask Wix for WebP (the output name's extension sets the format): a 2.7 MB PNG becomes ~0.16 MB
     var out = /\.(gif|svg)$/i.test(f) ? f : f.replace(/\.[a-z0-9]+$/i, "") + ".webp";
-    return f ? STATIC + "/" + f + "/v1/fill/w_" + (w || 800) + ",h_" + (h || 1000) + ",al_t,q_85/" + out : raw;
+    return f ? STATIC + "/" + f + "/v1/" + (mode || "fill") + "/w_" + (w || 800) + ",h_" + (h || 1000) + ",al_t,q_85/" + out : raw;
   }
 
   /* ---------- Catalog (V3) ---------- */
@@ -322,7 +322,7 @@
           if (!key) return;
           var link = f.link || f.url || "";
           if (link && typeof link === "object") link = link.url || link.href || "";
-          out[key] = { text: f.text != null ? String(f.text) : (f.value != null ? String(f.value) : ""), image: img(f.image, 1600, 2000), link: String(link || "") };
+          out[key] = { text: f.text != null ? String(f.text) : (f.value != null ? String(f.value) : ""), image: img(f.image, 1600, 2000), full: img(f.image, 3000, 3000, "fit"), link: String(link || "") };
         });
         return out;
       });

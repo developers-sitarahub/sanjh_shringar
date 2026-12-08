@@ -1,58 +1,48 @@
 # Changing the homepage from Wix
 
-Everything on the homepage comes from your Wix dashboard. You never need to re-upload or deploy the site. Visitors see it within 5 minutes; to check it yourself straight away, open the page with `?fresh` at the end of the address (e.g. `www.sanjhshringar.com/?fresh`).
+From Wix you change the **products** on the homepage and the **banner**. The wording (headings, buttons,
+links), which sections show, their order and how many products each shows are fixed in the site's code;
+ask your developer to change those.
 
-There are four places:
+You never need to re-upload or deploy the site. Visitors see changes within 5 minutes; to check
+yourself straight away, open the page with `?fresh` at the end of the address
+(e.g. `www.sanjhshringar.com/?fresh`).
 
-1. **CMS → Homepage Content**: all text, buttons, links, section photos, which sections show, their order and how many items they show.
-2. **Store Products → Categories → "Homepage …"**: which products appear in each homepage product section.
-3. **CMS → Brides**: customer and bride photos and reviews (see `ADD-BRIDE-PHOTOS.md`).
-4. **CMS → Reels**: the Instagram reels in "See it move" (see `ADD-REELS.md`).
+| What | Where in Wix |
+|---|---|
+| Top banner pictures and where a click goes | **CMS → Homepage Content** (2 rows, below) |
+| Products in each homepage section | **Store Products → Categories → "Homepage …"** (below) |
+| Bride and customer photos and reviews | **CMS → Brides** (see `ADD-BRIDE-PHOTOS.md`) |
+| Instagram reels in "See it move" | **CMS → Reels** (see `ADD-REELS.md`) |
 
-## 1. Homepage Content (CMS)
+## 1. Top banner (CMS → Homepage Content)
 
-Each row has a **Title** (the key, don't rename it), **Text**, **Link** and **Image**.
+The collection has just two rows. Don't rename their **Title**.
 
-### Sections
-
-| Section | Key | What it is |
+| Row (Title) | Column | What to put |
 |---|---|---|
-| Big top photo | `hero` | Headline, two buttons, the featured dress |
-| Promise strip | `promise` | 4 short promises |
-| Category tiles | `tiles` | 5 big photo tiles (`tile.1` … `tile.5`) |
-| Wedding Edit | `wedding` | Sliding row of product cards |
-| Bridal circle | `circle` | Round photos for bridesmaids |
-| Lookbook | `lookbook` | Large photo collage of products |
-| Reviews | `quote` | Customer reviews from CMS → Brides |
-| Bride photos | `insta` | #SanjhShringarBride photo row |
-| Instagram reels | `reels` | "See it move" reel covers from CMS → Reels (see `ADD-REELS.md`) |
+| `hero.image` | Image | Desktop banner, exactly **3000 × 1500 px**. Put the words inside the picture, and keep words and the logo at least 100 px from every edge. |
+| `hero.image` | Link | Where a click on the banner goes, e.g. `/shop?c=bridal`. Empty = the Bridal collection. |
+| `hero.mobile` | Image | Phone banner, exactly **1080 × 1350 px**: the same picture and words arranged tall. Keep words at least 60 px from every edge. Empty = phones show the desktop banner, smaller. |
 
-For each section there are these rows:
+Save both as JPG under about 400 KB so the page loads fast. With no `hero.image`, the first product in
+the **Homepage Hero** category is shown instead.
 
-| Row | Text to type | Effect |
-|---|---|---|
-| `<key>.show` | `yes` or `no` | Show or hide the whole section |
-| `<key>.order` | a number | Position on the page. Lowest number goes first. Example: set `wedding.order` to `1` and `hero.order` to `2` to put the Wedding Edit at the top. |
-| `<key>.count` | a number | How many items show (only `wedding`, `circle`, `lookbook`, `insta`; and `quote` if you add a `quote.count` row) |
-
-`quote.show` is `auto`: the review section appears by itself as soon as an entry in CMS → Brides has a review. Set it to `no` to always hide it.
-
-### Text and photos
-
-- **Text**: type in the Text column. `*word*` makes a word italic; `|` starts a new line.
-- **Buttons**: the Text is the label, the Link is where it goes (e.g. `shop.html?c=bridal`, `contact.html#book`).
-- **Photos**: upload into the Image column of rows such as `hero.image`, `tile.1`, `story.image`. An empty photo slot uses a photo from the matching store collection.
-- An empty Text hides that piece of text or button.
+Other rows in this collection are not used by the site.
 
 ## 2. Choosing homepage products (Store categories)
 
-In **Store Products → Categories**, these categories control the homepage. Add or remove products in them.
+In **Store Products → Categories**, add or remove products in these categories:
 
-| Category | Homepage section | If empty |
-|---|---|---|
-| Homepage Hero | The dress featured in the top photo (first product) | First Bridal product |
-| Homepage Wedding Edit | Wedding Edit row | Bridal products |
-| Homepage Bridal Circle | Bridal circle round photos | Bridesmaids products |
-| Homepage Lookbook | Lookbook collage | All products |
+| Category | Homepage section | Shows | If empty |
+|---|---|---|---|
+| Homepage Hero | Stand-in for the banner when `hero.image` has no picture | first product | first Bridal product |
+| Homepage Wedding Edit | "The Wedding Edit" row | up to 8 | Bridal products |
+| Homepage Bridal Circle | "One palette. Your whole circle." round photos | up to 5 | Bridesmaids products |
+| Homepage Lookbook | "Tradition, rewritten" collage | up to 5 | All products |
 
-A product can be in a homepage category and its normal category at the same time.
+A product can be in a homepage category and its normal category at the same time. Prices, names and
+photos always come from the product itself.
+
+The five big tiles near the top (The Bride, Bridesmaids, Modest Edit, Cocktail, Under ₹3k) show a photo
+of a product from that collection.
