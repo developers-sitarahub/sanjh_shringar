@@ -39,7 +39,7 @@ To remove a manager later: **Settings → Roles & Permissions → ⋯ next to th
 | Products, photos, prices, sizes, colours, stock | **Catalog → Store Products** |
 | Which category/collection a product is in | **Store Products → Categories** |
 | The fold-out panels on a product page (details, care, shipping…) | **CMS → Product Details** |
-| Homepage top banner pictures and their link | **CMS → Homepage Content** (rows `hero.image`, `hero.mobile`) |
+| Homepage top banner: pictures, link, headline + button | **CMS → Homepage Content** |
 | Which products appear on the homepage | **Store Products → Categories → "Homepage …"** |
 | Bride / customer photos and reviews | **CMS → Brides** |
 | Instagram reels on the homepage | **CMS → Reels** |
@@ -157,7 +157,7 @@ which products. Customers type the code at checkout.
 
 | To change | Do this | Guide |
 |---|---|---|
-| Top banner (desktop and phone pictures, click link) | **CMS → Homepage Content**: rows `hero.image` and `hero.mobile` (never rename the **Title**) | `EDIT-HOMEPAGE.md` |
+| Top banner (pictures, click link, optional headline + button) | **CMS → Homepage Content**: rows `hero.image`, `hero.mobile`, `hero.title`, `hero.button`; tick **Show text & button on banner** to show the words (never rename the **Title**) | `EDIT-HOMEPAGE.md` |
 | Featured dress when there's no banner picture | Put it **first** in category **Homepage Hero** | `EDIT-HOMEPAGE.md` |
 | Wedding Edit row / Bridal circle / Lookbook | Add products to categories **Homepage Wedding Edit / Homepage Bridal Circle / Homepage Lookbook** | `EDIT-HOMEPAGE.md` |
 | Bride photos and reviews | **CMS → Brides → + Add Item** | `ADD-BRIDE-PHOTOS.md` |
@@ -173,7 +173,7 @@ Only post customer photos, reviews and reels the customer has agreed to share.
 ## 5. Rules that keep the website working
 
 1. **Don't rename** CMS collections (Homepage Content, Product Details, Brides, Reels, Checkout
-   Cancellations, Saved Addresses), the `hero.image` / `hero.mobile` rows in Homepage Content, or the store categories
+   Cancellations, Saved Addresses), the `hero.*` rows in Homepage Content, or the store categories
    in section 2 step 3.
 2. **Don't change permissions** on CMS collections. Saved Addresses and Checkout Cancellations hold
    customers' personal data and must stay **Admin-only to view**.

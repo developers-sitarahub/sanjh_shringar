@@ -152,9 +152,10 @@
     : Promise.resolve(LOCAL);
 
   /* Homepage Content (Wix CMS) holds only the banner: "hero.image" (desktop; its Link = where a
-     click goes) and "hero.mobile" (phones). All other wording, links, section order and product
-     counts are set in the pages' code, so other rows are ignored. */
-  var CMS_KEYS = ["hero.image", "hero.mobile"];
+     click goes; its "Show text & button on banner" tickbox), "hero.mobile" (phones), and the words
+     shown when that box is ticked: "hero.title" (headline) and "hero.button" (label + Link).
+     All other wording, links, section order and product counts are set in the pages' code. */
+  var CMS_KEYS = ["hero.image", "hero.mobile", "hero.title", "hero.button"];
   var contentP = W && W.loadContent
     ? W.loadContent((window.SS_WIX || {}).contentCollection).then(function (all) {
         var C = {};
@@ -241,18 +242,28 @@
     }
     $$("[data-cms-img]").forEach(function (el) { if (!el.hidden && el.src) used[el.src] = 1; });
 
-    // Banner text from Wix: "hero.text" = show / left, center, right; empty or anything else = hidden
+    // Words over the banner: shown only when "Show text & button on banner" is ticked on the hero.image
+    // row. Headline = hero.title (*word* = italic, | = new line); button = hero.button's Text and Link
+    // (no Link = the banner's own link; no Text = no button). Unticked, the headline stays for Google only.
     var bText = $(".x-banner [data-hero-text]");
     if (bText) {
-      var banner = bText.closest(".x-banner"), mode = get("hero.text", "text").trim().toLowerCase();
+      var banner = bText.closest(".x-banner"), heroRow = C["hero.image"] || {};
       if (get("hero.mobile", "image")) banner.classList.add("has-mobile");
-      if (/^(show|yes|on|true|1|left|center|centre|middle|right)$/.test(mode)) {
+      var bH = $(".x-banner__title", bText), hTitle = get("hero.title", "text").trim();
+      if (bH && hTitle) bH.innerHTML = md(hTitle);
+      var bBtn = $("[data-banner-btn]", bText), bLabel = get("hero.button", "text").trim();
+      if (bBtn) {
+        bBtn.textContent = bLabel;
+        var bHref = get("hero.button", "link") || get("hero.image", "link");
+        if (bHref) bBtn.setAttribute("href", bHref);
+        bBtn.hidden = !bLabel;
+      }
+      if (heroRow.on) {
         banner.classList.remove("text-off");
-        if (/^(center|centre|middle)$/.test(mode)) banner.classList.add("text-center");
-        else if (mode === "right") banner.classList.add("text-right");
+        if (bH) bH.hidden = !hTitle;
       } else {
         banner.classList.add("text-off");
-        $$(".x-kicker, .x-hero__actions", bText).forEach(function (el) { el.hidden = true; }); // headline stays for Google only
+        if (bBtn) bBtn.hidden = true;
       }
     }
     var bImg = $(".x-banner [data-hero-img]");

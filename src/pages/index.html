@@ -6,8 +6,8 @@ BODY: home
   HOMEPAGE
   Headings, buttons, links, section order and how many products each section shows are set here
   in the code. From Wix come only the product-related parts:
-   • the banner: Homepage Content rows "hero.image" (desktop; its Link = where a click goes)
-     and "hero.mobile" (phones)
+   • the banner: Homepage Content rows "hero.image" (desktop; its Link = where a click goes;
+     its tickbox shows the words), "hero.mobile" (phones), "hero.title" and "hero.button"
    • data-home-hero / data-home-list / data-category: products from those Wix Stores categories
    • the #SanjhShringarBride row and reviews: CMS "Brides"; reels: CMS "Reels"
    • data-price-of="slug": live price of that product
@@ -20,10 +20,12 @@ BODY: home
       <img alt="" fetchpriority="high" data-hero-img data-cms-img="hero.image" data-whole hidden>
     </picture>
   </a>
-  <!-- The banner's words are in the picture; this heading is for Google and screen readers only -->
+  <!-- Words over the banner: shown when "Show text & button on banner" is ticked on the hero.image row
+       (headline = hero.title, button = hero.button). Otherwise the heading is for Google only. -->
   <div class="x-banner__text" data-hero-text>
     <div class="container x-banner__inner">
       <h1 class="x-banner__title">Adorned for your <em>golden hour</em></h1>
+      <div class="x-hero__actions"><a href="/shop?c=bridal" class="btn btn--light" data-banner-btn hidden></a></div>
     </div>
   </div>
 </section>

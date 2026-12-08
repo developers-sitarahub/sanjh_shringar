@@ -322,7 +322,8 @@
           if (!key) return;
           var link = f.link || f.url || "";
           if (link && typeof link === "object") link = link.url || link.href || "";
-          out[key] = { text: f.text != null ? String(f.text) : (f.value != null ? String(f.value) : ""), image: img(f.image, 1600, 2000), full: img(f.image, 3000, 3000, "fit"), link: String(link || "") };
+          out[key] = { text: f.text != null ? String(f.text) : (f.value != null ? String(f.value) : ""), image: img(f.image, 1600, 2000), full: img(f.image, 3000, 3000, "fit"), link: String(link || ""),
+            on: f.showtext === true || f.showtext === "true" };
         });
         return out;
       });
