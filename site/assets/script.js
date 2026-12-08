@@ -12,7 +12,7 @@
   document.documentElement.classList.add("js");
 
   var COLS = window.SS_COLLECTIONS || {};
-  var WA_NUMBER = "91XXXXXXXXXX";               // ← your WhatsApp number (country code, no +)
+  var WA_NUMBER = "918329732924";               // ← your WhatsApp number (country code, no +)
   var WA = "https://wa.me/" + WA_NUMBER;
   var EMAIL = "sanjhshringarofficial@gmail.com";
   var W = window.SSWix && window.SSWix.enabled ? window.SSWix : null;

@@ -39,7 +39,10 @@ def home_jsonld() -> str:
     return jsonld({
         "@context": "https://schema.org",
         "@graph": [
-            {"@type": "Organization", "@id": SITE_URL + "/#org", "name": BRAND, "url": SITE_URL + "/", "logo": LOGO},
+            {"@type": "Organization", "@id": SITE_URL + "/#org", "name": BRAND, "url": SITE_URL + "/", "logo": LOGO,
+             "telephone": "+918329732924", "email": "sanjhshringarofficial@gmail.com",
+             "contactPoint": {"@type": "ContactPoint", "telephone": "+918329732924", "contactType": "customer service",
+                              "areaServed": "IN", "availableLanguage": ["en", "hi"]}},
             {"@type": "WebSite", "@id": SITE_URL + "/#site", "name": BRAND, "url": SITE_URL + "/",
              "inLanguage": "en-IN", "publisher": {"@id": SITE_URL + "/#org"}},
         ],
