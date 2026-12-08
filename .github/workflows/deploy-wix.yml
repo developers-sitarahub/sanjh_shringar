@@ -1,5 +1,5 @@
 # Deploys the storefront to the Wix Headless site on every push to main.
-# Needs one repository secret: WIX_API_KEY (a Wix account API key; see DEPLOY.md).
+# Needs one repository secret: WIX_API_KEY (a Wix account API key).
 name: Deploy to Wix
 
 on:
@@ -43,7 +43,7 @@ jobs:
         env:
           WIX_API_KEY: ${{ secrets.WIX_API_KEY }}
         run: |
-          if [ -z "$WIX_API_KEY" ]; then echo "::error::Add the WIX_API_KEY repository secret (see DEPLOY.md)"; exit 1; fi
+          if [ -z "$WIX_API_KEY" ]; then echo "::error::Add the WIX_API_KEY repository secret"; exit 1; fi
           npx wix login --api-key "$WIX_API_KEY"
 
       - name: Release to Wix
