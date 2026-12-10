@@ -34,9 +34,11 @@
           <a href="/shop?c=blouses">Designer Blouses</a>
         </div>
       </li>
-      <li><a class="nav__link" href="/shop?c=under-3k" data-nav="under-3k">Under ₹3k</a></li>
-      <li><a class="nav__link" href="/about" data-nav="about">Our Story</a></li>
-      <li><a class="nav__link" href="/contact" data-nav="contact">Contact</a></li>
+      <!-- The items after "Collection" come from the Wix CMS collection "Navbar" when it has rows
+           (see SS_WIX.navbarCollection); these are shown until then. -->
+      <li data-nav-extra><a class="nav__link" href="/shop?c=under-3k" data-nav="under-3k">Under ₹3k</a></li>
+      <li data-nav-extra><a class="nav__link" href="/about" data-nav="about">Our Story</a></li>
+      <li data-nav-extra><a class="nav__link" href="/contact" data-nav="contact">Contact</a></li>
     </ul>
   </nav>
 </header>
@@ -57,9 +59,11 @@
       <a href="/shop?c=indo-western">Indo-Western</a>
       <a href="/shop?c=sarees">Drape Sarees</a>
       <a href="/shop?c=blouses">Designer Blouses</a>
-      <a href="/shop?c=under-3k">Under ₹3k <small>Sale</small></a>
-      <a href="/about">Our Story</a>
-      <a href="/contact">Contact &amp; Styling Call</a>
+      <div class="drawer__extra" data-nav-extra>
+        <a href="/shop?c=under-3k">Under ₹3k <small>Sale</small></a>
+        <a href="/about">Our Story</a>
+        <a href="/contact">Contact &amp; Styling Call</a>
+      </div>
     </nav>
     <div class="drawer__foot">
       <a class="btn btn--wa btn--block" href="https://wa.me/918329732924"><svg class="icon"><use href="#i-chat"/></svg> Talk to a stylist</a>

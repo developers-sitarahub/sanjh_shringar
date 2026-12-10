@@ -23,6 +23,11 @@ window.SS_WIX = {
      One row per reel: Reel Link, Sort Order, Show. Shown in the CMS as "Reels". */
   reelsCollection: "Reels",
 
+  /* ID of the Wix CMS collection with the menu bar items shown after "Collection" (also in the
+     mobile menu). One row per item: Title (the words shown), Category (a Wix Stores category name,
+     e.g. New Drops) or Link (e.g. /about), Sort Order, Show. No rows = the built-in menu. */
+  navbarCollection: "Navbar",
+
   /* ID of the Wix CMS collection that records payments buyers cancelled
      (left the Wix payment page without paying). "Anyone" must be allowed to add items.
      */

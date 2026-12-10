@@ -458,6 +458,34 @@
       });
   }
 
+  /* ---------- Menu bar items (CMS collection "Navbar") ----------
+     Fields: Title, Category (Wix Stores category name), Link (used when there's no Category),
+     Sort Order, Show. Returns [{ label, category, link }] in order, hidden rows left out. */
+  function loadNavbar(collectionId) { return cached("loadNavbar:" + collectionId, function () { return loadNavbarLive(collectionId); }); }
+  function loadNavbarLive(collectionId) {
+    if (!collectionId) return Promise.resolve([]);
+    return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 50 } } } })
+      .then(function (r) {
+        return ((r && r.dataItems) || []).map(function (it, idx) {
+          var d = it.data || {}, f = {};
+          Object.keys(d).forEach(function (k) { f[norm(k)] = d[k]; });
+          var link = f.link || f.url || "";
+          if (link && typeof link === "object") link = link.url || link.href || "";
+          var show = f.show != null ? f.show : f.visible;
+          var order = Number(f.sortorder != null ? f.sortorder : f.order);
+          return {
+            label: String(f.title || f.name || f.category || "").trim(),
+            category: String(f.category || f.collection || "").trim(),
+            link: String(link || "").trim(),
+            show: show == null || show === "" || show === true || /^(yes|true|1|show)$/i.test(String(show)),
+            order: isNaN(order) || f.sortorder === "" || f.order === "" ? Infinity : order, idx: idx
+          };
+        }).filter(function (x) { return x.show && x.label && (x.category || x.link); })
+          .sort(function (a, b) { return a.order - b.order || a.idx - b.idx; })
+          .map(function (x) { return { label: x.label, category: x.category, link: x.link }; });
+      });
+  }
+
   /* ---------- Bride gallery (CMS collection of customer photos, not products) ----------
      Fields: Title (bride's name), Photo (image), Caption, Outfit she wore (reference to a
      Wix Stores product), Outfit Link (fallback), Her review, Stars (1-5), Show on Homepage, Sort Order. */
@@ -1039,7 +1067,7 @@
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
-    loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
+    loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     collections: collections, applyCoupon: applyCoupon, removeCoupon: removeCoupon, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };

@@ -141,7 +141,7 @@
     }).join("");
     var dnav = $(".drawer__nav");
     if (dnav) {
-      var old = $$("a[href^='/shop?c=']", dnav).filter(function (a) { return !/c=under-3k/.test(a.getAttribute("href")); });
+      var old = $$("a[href^='/shop?c=']", dnav).filter(function (a) { return !/c=under-3k/.test(a.getAttribute("href")) && !a.closest("[data-nav-extra]"); });
       if (old.length) {
         old[0].insertAdjacentHTML("beforebegin", items.map(function (c) {
           return '<a href="' + href(c.key) + '">' + esc(c.label) + (c.note ? " <small>" + esc(c.note) + "</small>" : "") + "</a>";
@@ -161,6 +161,62 @@
       if (sel && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, sel.offsetLeft - tabs.offsetLeft - 24);
     }
   }
+  /* Menu bar items after "Collection", from the Wix CMS collection "Navbar" (SS_WIX.navbarCollection).
+     A row's Category is matched to a Wix Stores category (or one of the site's own collections) and
+     links to that collection; otherwise its Link is used. No usable rows = the menu written in the page. */
+  var NAV_KEY = "ss.navbar", navRows = load(NAV_KEY, []);
+  if (!Array.isArray(navRows)) navRows = [];
+  function squashName(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }
+  function navHref(row) {
+    if (row.category) {
+      var want = squashName(row.category), hit = null;
+      dynCols.forEach(function (c) { if (!hit && (squashName(c.name) === want || squashName(c.key) === want)) hit = c.key; });
+      if (!hit) Object.keys(COLS).forEach(function (k) {
+        if (!hit && k !== "all" && [k, COLS[k].title, COLS[k].nav].some(function (n) { return n && squashName(n) === want; })) hit = k;
+      });
+      if (!hit && /^under3k$|^under3000$/.test(want)) hit = "under-3k";
+      if (hit) return { href: "/shop?c=" + encodeURIComponent(hit), key: hit };
+    }
+    var l = row.link;
+    if (/^\/(?!\/)/.test(l) || /^https:\/\//i.test(l)) {
+      var m = l.match(/^\/shop\?c=([^&#]+)/);
+      return { href: l, key: m ? decodeURIComponent(m[1]) : (l === "/about" ? "about" : l === "/contact" ? "contact" : "") };
+    }
+    return null;
+  }
+  function renderNavbar(rows) {
+    var items = (rows || []).map(function (r) { var h = navHref(r); return h && { label: r.label, href: h.href, key: h.key }; }).filter(Boolean);
+    if (!items.length) return;   // nothing usable: keep the built-in menu
+    var ext = function (h) { return /^https:/i.test(h) ? ' target="_blank" rel="noopener"' : ""; };
+    var cur = function (it) {
+      return (cParam && it.key === cParam) || (!cParam && it.key && it.key === navKey) ? ' aria-current="page"' : "";
+    };
+    var list = $(".nav__list");
+    if (list) {
+      $$("[data-nav-extra]", list).forEach(function (li) { li.parentNode.removeChild(li); });
+      list.insertAdjacentHTML("beforeend", items.map(function (it) {
+        return '<li data-nav-extra><a class="nav__link" href="' + esc(it.href) + '"' + ext(it.href) + (it.key ? ' data-nav="' + esc(it.key) + '"' : "") + cur(it) + ">" + esc(it.label) + "</a></li>";
+      }).join(""));
+      // A collection with its own menu item lights up that item instead of "Collection"
+      if (items.some(function (it) { return cParam && it.key === cParam; })) {
+        var coll = $("[data-nav=collection]", list); if (coll) coll.removeAttribute("aria-current");
+      }
+    }
+    var extra = $(".drawer__nav [data-nav-extra]");
+    if (extra) extra.innerHTML = items.map(function (it) {
+      return '<a href="' + esc(it.href) + '"' + ext(it.href) + cur(it) + ">" + esc(it.label) + "</a>";
+    }).join("");
+  }
+  function loadNavbar() {
+    var id = (window.SS_WIX || {}).navbarCollection;
+    if (navRows.length) renderNavbar(navRows);
+    if (!W || !W.loadNavbar || !id) return;
+    W.loadNavbar(id).then(function (rows) {
+      navRows = rows; save(NAV_KEY, rows);
+      if (rows.length) renderNavbar(rows);
+    }).catch(function (e) { console.warn("[Sanjh Shringar] Couldn't load the menu from Wix:", e && e.message); });
+  }
+
   function loadCollections() {
     if (dynCols.length) renderCollections(dynCols);
     if (!W || !W.collections) return;
@@ -168,6 +224,7 @@
       if (!list.length) return;
       dynCols = list; save(DYN_KEY, list);
       renderCollections(list);
+      if (navRows.length) renderNavbar(navRows);   // category names can now be matched
     }).catch(function (e) { console.warn("[Sanjh Shringar] Couldn't load collections from Wix:", e && e.message); });
   }
 
@@ -199,6 +256,7 @@
     }).join("");
   }
   loadCollections();
+  loadNavbar();
   if ($("[data-shop-grid]")) {
     var priceGroup = $("[data-filter-price]");
     if (priceGroup && initCol === "under-3k") {

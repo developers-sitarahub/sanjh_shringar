@@ -82,6 +82,11 @@ global.fetch = async (url, opts = {}) => {
     { data: { title: "Maroon Floral Lehenga", customisation: "Free custom sizing.\nSleeves on request.", fabric: "<p>Georgette with <b>zari</b> work.</p>", care: "", photo: "x" } },
     { data: { title: "Something else", product: "p-other", care: "Hand wash." } },
     { data: { title: "Old name before a rename", productId: "p-text-id", customisation: "Sleeves free." } } ] });
+  if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Navbar") return ok({ dataItems: [
+    { data: { title: "Our Story", link: "/about", sortOrder: 3, show: true } },
+    { data: { title: "New Drops", category: "New Drops", sortOrder: 1, show: true } },
+    { data: { title: "Hidden", category: "Lehengas", sortOrder: 2, show: false } },
+    { data: { title: "No target", sortOrder: 4 } }] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Reels") return ok({ dataItems: [
     { data: { title: "Bridal dreams", reelLink: "https://www.instagram.com/reel/Dd6gIDYKSGO/?igsh=abc", sortOrder: 2 } },
     { data: { title: "Mind", reelLink: { url: "https://www.instagram.com/sanjhshringar/reel/DeG7mGTqC60/" }, sortOrder: 1 } },
@@ -170,6 +175,9 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(brides[1].photo.includes("static.wixstatic.com/media/r1~mv2.jpg") && brides[1].caption === "Maroon Floral", "bride photo URL and caption built");
   assert(brides[1].productId === "p1" && brides[1].review === "Fit like a dream" && brides[1].rating === 5 && brides[0].rating === 0, "bride outfit product, review and stars read");
   assert((await W.loadBrides("")).length === 0, "no bride collection configured -> empty gallery");
+  const nav = await W.loadNavbar("Navbar");
+  assert(nav.length === 2 && nav[0].label === "New Drops" && nav[0].category === "New Drops" && nav[1].link === "/about",
+    "menu bar items come from the Navbar CMS rows in Sort Order, hidden and empty rows left out");
   const reels = await W.loadReels("Reels");
   assert(reels.map(r => r.id).join() === "DeG7mGTqC60,Dd6gIDYKSGO,Dcu_8JKJsw2", "reels in Sort Order (unnumbered last); hidden, non-Instagram and duplicate links skipped");
   assert(reels[0].link === "https://www.instagram.com/reel/DeG7mGTqC60/" && reels[0].title === "Mind" && reels[2].title === "", "reel link cleaned up from any Instagram link form; a link typed in Title still works");
