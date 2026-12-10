@@ -174,7 +174,46 @@
     return (catsP = cached("categories", function () { return req("/categories/v1/categories/query", {
       // Hidden categories (Wix hides store categories by default) must still resolve to names.
       body: { treeReference: { appNamespace: "@wix/stores" }, query: { cursorPaging: { limit: 100 } }, returnNonVisibleCategories: true }
-    }).then(function (r) { return r.categories || []; }); }).catch(function () { catsP = null; return []; }));
+    }).then(function (r) { return r.categories || []; }); }).then(function (cats) { indexCategories(cats); return cats; })
+      .catch(function () { catsP = null; return []; }));
+  }
+
+  /* ---------- Collections = Wix Stores categories ----------
+     The site's own collections (CFG.categories: "bridal" -> Bridal / Wedding Collection, …) keep their
+     keys. Any other category made in the Wix dashboard becomes a collection by itself, keyed by its Wix
+     slug (/shop?c=<slug>), and shows in the Collection menu as soon as it has a product. Not listed:
+     the homepage helper categories ("Homepage …") and "All Products". */
+  var NOT_A_COLLECTION = /^(homepage\b|all products$)/i;
+  var catByName = {};
+  function indexCategories(cats) {
+    catByName = {};
+    cats.forEach(function (c) { if (c && c.name) catByName[norm(c.name)] = c; });
+  }
+  function mappedKey(name) {
+    var map = CFG.categories || {}, n = norm(name);
+    return Object.keys(map).filter(function (k) { return map[k].map(norm).indexOf(n) > -1; })[0] || "";
+  }
+  function categoryKey(name) {
+    if (!name || NOT_A_COLLECTION.test(String(name).trim())) return "";
+    var c = catByName[norm(name)];
+    return mappedKey(name) || (c && c.slug) || "";
+  }
+  // [{ key, name, count, own }] in the Wix dashboard's category order; own = one of the site's collections
+  function collections() {
+    return fetchCategories().then(function (cats) {
+      var seen = {}, out = [];
+      cats.slice().sort(function (a, b) {
+        return ((a.parentCategory || {}).index || 0) - ((b.parentCategory || {}).index || 0);
+      }).forEach(function (c) {
+        var key = categoryKey(c.name);
+        if (!key || !(c.itemCounter > 0)) return;
+        if (seen[key]) { seen[key].count += c.itemCounter; return; }
+        seen[key] = { key: key, name: String(c.name).trim(), count: c.itemCounter, own: !!mappedKey(c.name),
+          intro: typeof c.description === "string" ? strip(c.description) : "" };
+        out.push(seen[key]);
+      });
+      return out;
+    });
   }
 
   // Image set on the Wix Stores category behind a site collection (e.g. "bridal" -> "Bridal")
@@ -182,7 +221,7 @@
     var names = key === "all" ? ["All Products"] : ((CFG.categories || {})[key] || []);
     var wanted = names.map(norm);
     return fetchCategories().then(function (cats) {
-      var c = cats.filter(function (x) { return x.image && wanted.indexOf(norm(x.name)) > -1; })[0];
+      var c = cats.filter(function (x) { return x.image && (wanted.indexOf(norm(x.name)) > -1 || (!wanted.length && x.slug === key)); })[0];
       return c ? img(c.image, 1920, 800) : "";
     });
   }
@@ -193,6 +232,8 @@
       var wanted = map[k].map(norm);
       if (catNames.some(function (n) { return wanted.indexOf(norm(n)) > -1; })) keys.push(k);
     });
+    // Categories made in the Wix dashboard that aren't one of the site's own collections
+    catNames.forEach(function (n) { var k = categoryKey(n); if (k && keys.indexOf(k) < 0) keys.push(k); });
     return keys;
   }
 
@@ -971,6 +1012,6 @@
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
-    getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
+    collections: collections, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

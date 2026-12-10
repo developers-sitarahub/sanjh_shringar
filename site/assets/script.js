@@ -112,6 +112,65 @@
     if (/^Shop \|/.test(document.title)) document.title = meta.title + " | Sanjh Shringar";
   }
 
+  /* ---------- Collections: the Collection menu, mobile menu and shop tabs ----------
+     Built from the Wix Stores categories (SSWix.collections): the site's own collections in their usual
+     order, then any category made in the Wix dashboard, as soon as it has a product. The last list is
+     kept in this browser so the menu is right straight away on the next page. */
+  var DYN_KEY = "ss.collections";
+  var dynCols = load(DYN_KEY, []);
+  if (!Array.isArray(dynCols)) dynCols = [];
+  function colInfo(key) {
+    if (COLS[key]) return COLS[key];
+    var d = dynCols.filter(function (c) { return c.key === key; })[0];
+    return d ? { title: d.name, eyebrow: "Shop by category", intro: d.intro || "" } : null;
+  }
+  function menuCollections(list) {
+    var have = {}; list.forEach(function (c) { have[c.key] = c; });
+    var own = Object.keys(COLS).filter(function (k) { return k !== "all" && k !== "under-3k" && have[k]; })
+      .map(function (k) { return { key: k, label: COLS[k].nav || COLS[k].title, note: COLS[k].note || "" }; });
+    var added = list.filter(function (c) { return !c.own && !COLS[c.key]; }).map(function (c) { return { key: c.key, label: c.name, note: "" }; });
+    return own.concat(added);
+  }
+  function renderCollections(list) {
+    if (!list || !list.length) return;   // Wix didn't answer: keep the menu written into the page
+    var items = menuCollections(list);
+    var href = function (k) { return "/shop?c=" + encodeURIComponent(k); };
+    var drop = $(".nav__drop");
+    if (drop) drop.innerHTML = '<a href="/shop">All Collections</a>' + items.map(function (c) {
+      return '<a href="' + href(c.key) + '">' + esc(c.label) + "</a>";
+    }).join("");
+    var dnav = $(".drawer__nav");
+    if (dnav) {
+      var old = $$("a[href^='/shop?c=']", dnav).filter(function (a) { return !/c=under-3k/.test(a.getAttribute("href")); });
+      if (old.length) {
+        old[0].insertAdjacentHTML("beforebegin", items.map(function (c) {
+          return '<a href="' + href(c.key) + '">' + esc(c.label) + (c.note ? " <small>" + esc(c.note) + "</small>" : "") + "</a>";
+        }).join(""));
+        old.forEach(function (a) { a.parentNode.removeChild(a); });
+      }
+    }
+    var tabs = $("[data-shop-tabs]");
+    if (tabs) {
+      var cur = params.get("c") || "all";
+      tabs.innerHTML = [{ key: "all", label: "All" }].concat(items).map(function (c) {
+        return '<a role="tab" href="' + (c.key === "all" ? "/shop" : href(c.key)) + '" aria-selected="' + (c.key === cur) + '">' + esc(c.label) + "</a>";
+      }).join("");
+      if (cur !== "all" && cur !== "wishlist" && !COLS[cur]) setShopMeta(colInfo(cur));
+      // With more collections the tab bar scrolls: bring the open one into view
+      var sel = $("a[aria-selected=true]", tabs);
+      if (sel && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, sel.offsetLeft - tabs.offsetLeft - 24);
+    }
+  }
+  function loadCollections() {
+    if (dynCols.length) renderCollections(dynCols);
+    if (!W || !W.collections) return;
+    W.collections().then(function (list) {
+      if (!list.length) return;
+      dynCols = list; save(DYN_KEY, list);
+      renderCollections(list);
+    }).catch(function (e) { console.warn("[Sanjh Shringar] Couldn't load collections from Wix:", e && e.message); });
+  }
+
   /* ---------- Loading skeletons ---------- */
   function skeletons(n) { var s = ""; for (var i = 0; i < n; i++) s += '<div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>'; return s; }
   $$("[data-grid]").forEach(function (g) { g.innerHTML = skeletons(+g.getAttribute("data-limit") || 4); });
@@ -132,12 +191,15 @@
   if ($("[data-shop-grid]")) {
     $("[data-shop-grid]").innerHTML = skeletons(6);
     var initCol = params.get("c") || "all";
-    var initMeta = initCol === "wishlist" ? { title: "Your Wishlist", eyebrow: "Saved with love", intro: "The pieces you've fallen for." } : (COLS[initCol] || COLS.all);
+    var initMeta = initCol === "wishlist" ? { title: "Your Wishlist", eyebrow: "Saved with love", intro: "The pieces you've fallen for." } : (colInfo(initCol) || COLS.all);
     setShopMeta(initMeta);
     var initTabs = ["all", "bridal", "bridesmaids", "modest", "lehengas", "sarees", "indo-western", "blouses"];
     $("[data-shop-tabs]").innerHTML = initTabs.map(function (t) {
       return '<a role="tab" href="/shop' + (t === "all" ? "" : "?c=" + t) + '" aria-selected="' + (t === initCol) + '">' + COLS[t].title.replace("Lehengas Under ₹3k", "Under ₹3k").replace("All Collections", "All") + "</a>";
     }).join("");
+  }
+  loadCollections();
+  if ($("[data-shop-grid]")) {
     var priceGroup = $("[data-filter-price]");
     if (priceGroup && initCol === "under-3k") {
       var u3k = $("input[name=price][value='0-3000']", priceGroup);
@@ -1324,8 +1386,8 @@
       // The server already wrote the product's (or colour's) title; only fill it in if it didn't
       if (/^Product \|/.test(document.title)) document.title = p.name + " | Sanjh Shringar";
       var colKey = p.cols[0] || "all";
-      $("[data-pdp-col]").textContent = (COLS[colKey] || COLS.all).title;
-      $("[data-pdp-col]").href = "/shop" + (colKey === "all" ? "" : "?c=" + colKey);
+      $("[data-pdp-col]").textContent = (colInfo(colKey) || COLS.all).title;
+      $("[data-pdp-col]").href = "/shop" + (colKey === "all" ? "" : "?c=" + encodeURIComponent(colKey));
       $("[data-pdp-crumb]").textContent = p.name;
       $("[data-pdp-occasion]").textContent = p.occasion || "";
       $("[data-pdp-name]").textContent = p.name;

@@ -363,4 +363,25 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   ok(r.res.status === 200 && r.data.ignored, "webhooks for Wix-checkout payments are acknowledged and left alone");
 }
 
+// ---------- Categories made in the Wix dashboard get their own shop page title and a sitemap entry ----------
+{
+  const cats = { categories: [
+    { id: "a", name: "Sangeet", slug: "sangeet", itemCounter: 3 },
+    { id: "b", name: "Wedding Collection", slug: "wedding-collection", itemCounter: 2 },   // part of "bridal"
+    { id: "c", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2 },
+    { id: "d", name: "Empty Edit", slug: "empty-edit", itemCounter: 0 }] };
+  const f = async (u) => new Response(JSON.stringify(u.endsWith("/oauth2/token") ? { access_token: "VIS", expires_in: 14400 }
+    : u.endsWith("/categories/v1/categories/query") ? cats : { products: [], pagingMetadata: { hasNext: false } }), { status: 200 });
+  const page = async (path) => { const r = await worker.fetch(new Request("https://example.test" + path), {}, {}, f); return { status: r.status, html: await r.text() }; };
+  const say2 = (cond, msg) => { console.log((cond ? "ok  - " : "FAIL: ") + msg); if (!cond) failed++; };
+  let r = await page("/shop?c=sangeet");
+  say2(r.status === 200 && title(r.html) === "Sangeet | Sanjh Shringar" && r.html.includes("https://www.sanjhshringar.com/shop?c=sangeet"),
+    "a new Wix category's shop page gets its own title and address");
+  r = await page("/shop?c=homepage-hero");
+  say2(title(r.html).startsWith("Shop"), "homepage helper categories aren't shop pages");
+  r = await page("/sitemaps/site.xml");
+  say2(r.html.includes("/shop?c=sangeet<") && !r.html.includes("c=wedding-collection") && !r.html.includes("c=homepage-hero") && !r.html.includes("c=empty-edit"),
+    "the sitemap lists new categories with products, not the site's own ones twice, helpers or empty ones");
+}
+
 if (failed) process.exitCode = 1;

@@ -17,7 +17,7 @@ const product = {
   variantSummary: { minPriceVariant: { price: { actualPrice: { amount: "14665" }, compareAtPrice: { amount: "16665" } } } },
   plainDescription: "<p>Wine-maroon florals.</p><p><span style=\"font-weight: 700\">Care</span><br>Dry clean only.</p>",
   infoSections: [{ title: "Care", plainDescription: "<p>Dry clean only</p>" }],
-  directCategoriesInfo: { categories: [{ id: "c1" }] },
+  directCategoriesInfo: { categories: [{ id: "c1" }, { id: "c5" }] },
   options: [{ id: "o1", name: "Size", choicesSettings: { choices: [{ choiceId: "s", name: "S", inStock: false }, { choiceId: "m", name: "M" }] } },
     { id: "o2", name: "Colour", optionRenderType: "SWATCH_CHOICES", choicesSettings: { choices: [
       { choiceId: "wine", name: "Wine", choiceType: "ONE_COLOR", colorCode: "#6E1B2B", linkedMedia: [{ id: "def~mv2.jpg" }] },
@@ -39,7 +39,15 @@ global.fetch = async (url, opts = {}) => {
   if (u.pathname === "/oauth2/token") return ok({ access_token: "tok", refresh_token: "ref", expires_in: 14400 });
   if (opts.headers && opts.headers.Authorization !== "tok") throw new Error("missing raw token header");
   if (u.pathname === "/categories/v1/categories/query" && !body.returnNonVisibleCategories) throw new Error("hidden categories not requested");
-  if (u.pathname === "/categories/v1/categories/query") return ok({ categories: [{ id: "c1", name: "Bridal" }] });
+  // Live Wix shape: real categories are hidden (visible: false); dashboard order is parentCategory.index
+  if (u.pathname === "/categories/v1/categories/query") return ok({ categories: [
+    { id: "c1", name: "Bridal", slug: "bridal", itemCounter: 5, visible: false, parentCategory: { index: 3 } },
+    { id: "c2", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2, visible: true, parentCategory: { index: 0 } },
+    { id: "c3", name: "Wedding Collection", slug: "wedding-collection", itemCounter: 2, visible: false, parentCategory: { index: 6 } },
+    { id: "c4", name: "All Products", slug: "all-products", itemCounter: 17, visible: true, parentCategory: { index: 1 } },
+    { id: "c5", name: "Haldi And Mehendi", slug: "haldi-and-mehendi", itemCounter: 1, visible: false, parentCategory: { index: 5 } },
+    { id: "c6", name: "Sangeet", slug: "sangeet", itemCounter: 3, visible: false, parentCategory: { index: 2 } },
+    { id: "c7", name: "Designer Blouses", slug: "designer-blouses", itemCounter: 0, visible: false, parentCategory: { index: 4 } }] });
   if (u.pathname === "/stores/v3/products/search") return ok({ products: [product], pagingMetadata: { hasNext: false } });
   if (u.pathname === "/stores/v3/products/slug/enter-style") return ok({ product: Object.assign({}, product, { slug: "enter-style", infoSections: [],
     plainDescription: "<p>Soft florals for day weddings.</p><p><strong>Care</strong></p><p>Dry clean only.</p><p>Store folded.</p><h3>Shipping</h3><p>Ships in 3 weeks.</p><p><span style=\"font-weight: 700\">Group orders</span><br>Message us for 4+.</p>" }) });
@@ -122,12 +130,17 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   const list = await W.loadCatalog();
   const p = list[0];
   assert(list.length === 1 && p.h === "maroon-floral-lehenga", "catalog loads products with slug");
+  assert(p.cols.join() === "bridal,haldi-and-mehendi", "a product in a category made in Wix is listed under that category's slug");
+  const cols = await W.collections();
+  assert(cols.map(c => c.key).join() === "sangeet,bridal,haldi-and-mehendi,wedding-collection",
+    "every Wix category with products is a collection, in the dashboard's order; homepage helpers, All Products and empty ones are left out");
+  assert(cols[1].count === 5 && cols[1].own && !cols[0].own && cols[0].name === "Sangeet", "the site's own collections are marked, new ones aren't");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
   assert(p.images.length === 3 && p.images[0].includes("static.wixstatic.com/media/abc~mv2.jpg/v1/fill"), "media URLs built");
   assert(p.images[0].endsWith("/abc~mv2.webp"), "product photos requested as WebP");
   const searches = calls.filter(c => c.endsWith("/stores/v3/products/search")).length;
   assert((await W.loadCatalog()).length === 1 && calls.filter(c => c.endsWith("/stores/v3/products/search")).length === searches, "second catalogue load reuses the saved copy");
-  assert(p.cols.includes("bridal") && p.occasion === "Bridal", "Wix category mapped to site collection");
+  assert(p.cols.includes("bridal") && p.occasion === "Bridal · Haldi And Mehendi", "Wix category mapped to site collection");
   assert(p.sizes.join() === "S,M" && p.soldOut.join() === "S", "sizes and sold-out sizes mapped");
   assert(p.variants.length === 2 && p.variants[1].choiceIds.o1 === "m", "variants carry option→choice ids");
   const col = p.options.find(o => o.name === "Colour"), wine = col && col.choices[0], odd = col && col.choices[1];
