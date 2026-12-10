@@ -604,8 +604,37 @@
       if (!k) throw new Error("We couldn't find this checkout.");
       var c = toOrder(k);
       c.checkoutId = c.id; c.completed = !!k.completed;
+      c.couponRefs = (k.appliedDiscounts || []).map(function (d) {
+        return d.coupon && { id: d.coupon.id || d.coupon._id, code: d.coupon.code || d.coupon.name || "" };
+      }).filter(function (x) { return x && x.id; });
       return c;
     });
+  }
+
+  /* ---------- Promo codes ----------
+     Coupons made in the Wix dashboard (Marketing → Coupons). The code goes on the bag (Cart V2); the
+     bag and its checkout share one id, so the checkout's total (what Razorpay charges, read on the
+     server) already has the discount. Both calls resolve with the checkout read back from Wix. */
+  var COUPON_ERRORS = {
+    INVALID_COUPON_CODE: "This promo code isn't valid.",
+    COUPON_EXPIRED: "This promo code has expired.",
+    COUPON_NOT_ACTIVE: "This promo code isn't active yet.",
+    COUPON_USAGE_EXCEEDED: "This promo code has been fully used.",
+    COUPON_LIMIT_PER_CUSTOMER_EXCEEDED: "You've already used this promo code.",
+    COUPON_DOES_NOT_APPLY: "This promo code doesn't apply to the pieces in your bag."
+  };
+  function applyCoupon(checkoutId, code) {
+    code = String(code || "").trim();
+    if (!code) return Promise.reject(new Error("Enter a promo code."));
+    return req(CART + "/add-coupon", { body: { coupon: { code: code } } }).catch(function (e) {
+      throw new Error(COUPON_ERRORS[e.code] || (e.status === 400 || e.status === 404 ? "This promo code can't be used on this bag." : "Couldn't apply the code. Please try again."));
+    }).then(function () { return getCheckout(checkoutId); }).then(function (k) {
+      if (!k.couponRefs.length) throw new Error("This promo code can't be used on this bag.");
+      return k;
+    });
+  }
+  function removeCoupon(checkoutId, couponId) {
+    return req(CART + "/remove-coupon", { body: { couponId: couponId } }).then(function () { return getCheckout(checkoutId); });
   }
   // Record an unpaid, abandoned checkout in a Wix CMS collection ("Anyone" must be allowed to add).
   function recordCancellation(collectionId, data) {
@@ -1012,6 +1041,6 @@
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
-    collections: collections, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
+    collections: collections, applyCoupon: applyCoupon, removeCoupon: removeCoupon, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

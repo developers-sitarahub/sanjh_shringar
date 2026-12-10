@@ -630,6 +630,10 @@
     function setBusy(on) { busy = on; var b = $("[data-cart-body]"); if (b) b.classList.toggle("is-busy", on); }
 
     function renderCart(c) {
+      if (CO_PAGE && c && cartState.id && c !== cartState) {
+        // The bag changed while on the checkout page: re-read the totals (or say it's empty)
+        setTimeout(function () { if (!c.lines.length) coMessage("Your bag is empty", "Add a piece you love, then come back to check out."); else refreshSummary(); }, 0);
+      }
       cartState = c || cartState;
       var n = cartState.count, badge = $("[data-bag-count]");
       if (badge) { badge.textContent = n; badge.hidden = n === 0; }
@@ -682,6 +686,72 @@
       { k: "pin", label: "PIN code", auto: "postal-code", pattern: "[0-9]{6}", inputmode: "numeric" },
       { k: "state", label: "State", select: true, full: true }
     ];
+    /* Order summary under the delivery form: the bag as Wix prices it (items, delivery, promo code, total),
+       read from the Wix checkout. That total is what Razorpay charges. */
+    var summaryCheckout = null;
+    function renderSummary(k) {
+      var box = $("[data-osum]");
+      if (!box || !k) return;
+      summaryCheckout = k;
+      var count = k.items.reduce(function (n, i) { return n + i.qty; }, 0);
+      var applied = k.couponRefs || [];
+      box.innerHTML = '<div class="osum__head"><h2 class="co__h" id="osum-h">Order summary <span class="osum__count">(' + count + (count === 1 ? " item" : " items") + ")</span></h2>" +
+        '<button type="button" class="ship__link" data-co-editbag>Edit bag</button></div>' +
+        '<ul class="osum__items">' + k.items.map(function (i) {
+          return '<li class="osum__item">' + (i.image ? '<img src="' + esc(i.image) + '" alt="" loading="lazy">' : "<span></span>") +
+            '<div><p class="osum__name">' + esc(i.name) + "</p>" + (i.desc.length ? '<p class="osum__meta">' + esc(i.desc.join(" · ")) + "</p>" : "") +
+            (i.qty > 1 ? '<p class="osum__meta">Qty ' + i.qty + "</p>" : "") + "</div><strong>" + inr(i.total) + "</strong></li>";
+        }).join("") + "</ul>" +
+        '<div class="osum__promo">' + (applied.length
+          ? applied.map(function (c) {
+              return '<p class="osum__code"><svg class="icon"><use href="#i-check"/></svg><span><b>' + esc(c.code) + "</b> applied</span>" +
+                '<button type="button" class="ship__link" data-coupon-remove="' + esc(c.id) + '">Remove</button></p>';
+            }).join("")
+          : '<button type="button" class="ship__link osum__open" data-coupon-open aria-expanded="false"><svg class="icon"><use href="#i-tag"/></svg> Enter a promo code</button>' +
+            '<div class="osum__form" data-coupon-form hidden><label class="sr-only" for="osum-code">Promo code</label>' +
+            '<input id="osum-code" data-coupon-input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Promo code">' +
+            '<button type="button" class="btn btn--outline" data-coupon-apply>Apply</button></div>') +
+        '<p class="osum__err" data-coupon-err role="alert"></p></div>' +
+        '<dl class="osum__totals"><div><dt>Subtotal</dt><dd>' + inr(k.subtotal) + "</dd></div>" +
+        "<div><dt>Delivery</dt><dd>" + (k.shipping ? inr(k.shipping) : "Free") + "</dd></div>" +
+        (k.discount ? '<div class="osum__save"><dt>Discount</dt><dd>−' + inr(k.discount) + "</dd></div>" : "") +
+        (k.tax && !k.taxIncluded ? "<div><dt>Tax</dt><dd>" + inr(k.tax) + "</dd></div>" : "") +
+        '<div class="osum__total"><dt>Total</dt><dd>' + inr(k.total) + "</dd></div></dl>";
+      var t = $("[data-ship-total]"); if (t) t.textContent = inr(k.total);
+    }
+    function couponBusy(on) { var box = $("[data-osum]"); if (box) box.classList.toggle("is-busy", on); }
+    function applyPromo() {
+      var input = $("[data-coupon-input]"), err = $("[data-coupon-err]");
+      if (!input || !summaryCheckout) return;
+      err.textContent = "";
+      couponBusy(true);
+      W.applyCoupon(summaryCheckout.checkoutId, input.value).then(function (k) {
+        renderSummary(k); showToast("Promo code applied");
+      }, function (e) {
+        couponBusy(false); err.textContent = (e && e.message) || "Couldn't apply the code."; input.focus();
+      }).then(function () { couponBusy(false); });
+    }
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest("[data-coupon-open],[data-coupon-apply],[data-coupon-remove],[data-co-editbag]");
+      if (!t) return;
+      if (t.hasAttribute("data-co-editbag")) { var bag = $("[data-open-cart]"); if (bag) bag.click(); return; }
+      if (t.hasAttribute("data-coupon-open")) {
+        var form = $("[data-coupon-form]"); if (!form) return;
+        form.hidden = !form.hidden; t.setAttribute("aria-expanded", String(!form.hidden));
+        if (!form.hidden) $("[data-coupon-input]").focus();
+        return;
+      }
+      if (t.hasAttribute("data-coupon-apply")) { applyPromo(); return; }
+      if (!summaryCheckout) return;
+      couponBusy(true);
+      W.removeCoupon(summaryCheckout.checkoutId, t.getAttribute("data-coupon-remove")).then(renderSummary, function () {
+        showToast("Couldn't remove the code. Please try again.");
+      }).then(function () { couponBusy(false); });
+    });
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Enter" && e.target.matches && e.target.matches("[data-coupon-input]")) { e.preventDefault(); applyPromo(); }
+    });
+
     // One form field (used by the bag's delivery step and the account page). v = current values.
     function fieldHTML(f, v, pre) {
       var id = pre + f.k, val = esc(v[f.k] || "");
@@ -703,22 +773,53 @@
       var a = me && me.addresses[0];
       return a ? Object.assign(memberContact(me), { line1: a.line1, line2: a.line2, city: a.city, pin: a.pin, state: a.state }) : null;
     }
+    /* ---------- Checkout page (/checkout) ----------
+       Like the Wix checkout page, minus its "Delivery method" and "Payment" steps: customer and delivery
+       details on the left, the order summary with the promo code on the right, then "Continue to payment"
+       opens Razorpay for the checkout's total. */
+    var CO_PAGE = document.body.classList.contains("checkout-page");
     function renderAddressStep() {
-      var body = $("[data-cart-body]"), foot = $("[data-cart-foot]");
+      var box = $("[data-co-form]"), actions = $("[data-co-actions]");
+      if (!box) return;
       var saved = acctMe ? memberDefault(acctMe) : load(ADDR_KEY, null), v = saved || (acctMe ? memberContact(acctMe) : {});
-      body.innerHTML = '<form class="form ship" id="ship-form" novalidate>' +
-        '<button type="button" class="ship__back" data-ship-back><svg class="icon"><use href="#i-arrow"/></svg> Back to bag</button>' +
-        '<h3 class="h3 ship__title">Delivery details</h3>' +
-        (saved ? (acctMe ? accountCard(saved) : savedCard(saved)) : (acctMe ? "" : '<p class="ship__note"><a href="/account?back=' + encodeURIComponent(location.pathname + location.search) + '">Log in</a> to use the addresses saved in your account.</p>')) +
-        '<div class="form__grid">' + ADDR_FIELDS.map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
-        '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India</p>' +
+      var login = $("[data-co-login]"); if (login) login.hidden = !!acctMe;
+      box.removeAttribute("aria-busy");
+      box.innerHTML = '<form class="form ship co__form" id="ship-form" novalidate>' +
+        '<section class="co__sec" aria-labelledby="co-contact"><h2 class="co__h" id="co-contact"><span>1</span> Customer details</h2>' +
+          '<div class="form__grid">' + addrFields(["email", "phone"]).map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
+          '<p class="ship__note">We\'ll send your order confirmation and updates here.</p></section>' +
+        '<section class="co__sec" aria-labelledby="co-delivery"><h2 class="co__h" id="co-delivery"><span>2</span> Delivery details</h2>' +
+          (saved ? (acctMe ? accountCard(saved) : savedCard(saved)) : "") +
+          '<div class="form__grid">' + addrFields(["firstName", "lastName", "line1", "line2", "city", "pin", "state"]).map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
+          '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India · Free delivery</p>' +
+          '<label class="check ship__save"><input type="checkbox" name="save" id="ship-save"' + (saved ? " checked" : "") + "> Save this as my default address</label></section>" +
         "</form>";
-      foot.innerHTML =
-        '<label class="check ship__save"><input type="checkbox" form="ship-form" name="save" id="ship-save"' + (saved ? " checked" : "") + "> Save this as my default address</label>" +
-        '<button class="btn btn--primary btn--block" type="submit" form="ship-form"><svg class="icon"><use href="#i-shield"/></svg> Continue to payment</button>';
-      body.scrollTop = 0;
-      var first = $("input:not([value]), input[value='']", body) || $("input", body);
-      if (first) setTimeout(function () { try { first.focus({ preventScroll: true }); } catch (e) { first.focus(); } }, 50);
+      actions.innerHTML =
+        '<div class="co__total"><span>Total</span><strong data-ship-total>' + inr(cartState.subtotal) + "</strong></div>" +
+        '<button class="btn btn--primary btn--block co__pay" type="submit" form="ship-form"><svg class="icon"><use href="#i-shield"/></svg> Continue to payment</button>' +
+        '<p class="co__pay-note"><svg class="icon"><use href="#i-shield"/></svg> You\'ll pay securely with Razorpay: UPI, cards, net banking or wallets.</p>';
+    }
+    function refreshSummary() {
+      if (!cartState.id) return Promise.resolve();
+      return W.getCheckout(cartState.id).then(renderSummary, function () {
+        var box = $("[data-osum]");
+        if (box) box.innerHTML = '<h2 class="co__h">Order summary</h2><p class="osum__wait">We couldn\'t load your order summary. Please refresh the page.</p>';
+      });
+    }
+    function coMessage(title, text) {
+      var grid = $("[data-co-grid]"), msg = $("[data-co-msg]");
+      if (grid) grid.hidden = true;
+      if (msg) { msg.hidden = false; $("[data-co-msg-title]").textContent = title; $("[data-co-msg-text]").textContent = text; }
+    }
+    function initCheckoutPage() {
+      if (!LIVE) { coMessage("Checkout is unavailable", "Please order on WhatsApp and we'll confirm everything with you."); return; }
+      Promise.all([Cart.view(), meP]).then(function (r) {
+        var c = r[0];
+        if (!c || !c.lines || !c.lines.length) { coMessage("Your bag is empty", "Add a piece you love, then come back to check out."); return; }
+        renderCart(c);
+        renderAddressStep();
+        refreshSummary();
+      }, function () { coMessage("Checkout is unavailable", "We couldn't open your bag. Please refresh, or order on WhatsApp."); });
     }
     // The customer's own saved address: Edit puts them in the form (already filled in), Delete removes it
     // from this device and from Wix. Delete asks once more on the button itself (no pop-up).
@@ -850,6 +951,7 @@
       });
     }
     meP.then(function (me) { acctMe = me; markAccount(me); });
+    if (CO_PAGE) initCheckoutPage();
     document.addEventListener("ss:auth-changed", function () { if (!(W && W.isMember && W.isMember())) { acctMe = null; markAccount(null); } });
     function goLogin(mode, back) {
       if (!LIVE || !W.login) { showToast("Accounts are unavailable right now."); return Promise.resolve(); }
@@ -1181,7 +1283,7 @@
       if (t.hasAttribute("data-wish")) { e.preventDefault(); toggleWish(t.getAttribute("data-wish")); return; }
       if (t.hasAttribute("data-quick")) { e.preventDefault(); quickAdd(t.getAttribute("data-quick")); return; }
       if (busy) return;
-      if (t.hasAttribute("data-checkout")) { renderAddressStep(); return; }
+      if (t.hasAttribute("data-checkout")) { location.href = "/checkout"; return; }
       setBusy(true);
       var op = t.hasAttribute("data-cr") ? Cart.remove(t.getAttribute("data-cr")) : Cart.qty(t.getAttribute("data-cq"), +t.getAttribute("data-q"));
       op.then(renderCart).catch(function () { showToast("Couldn't update your bag. Please try again."); })

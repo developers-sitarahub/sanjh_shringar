@@ -1,0 +1,39 @@
+TITLE: Checkout | Sanjh Shringar
+DESC: Secure checkout for your Sanjh Shringar order.
+BODY: checkout-page
+ROBOTS: noindex, nofollow
+LAYOUT: checkout
+---
+<section class="co" data-co>
+  <div class="container co__grid" data-co-grid>
+
+    <!-- Left: who it's for and where it goes -->
+    <div class="co__main">
+      <p class="co__login" data-co-login hidden>Have an account? <a href="/account?back=%2Fcheckout">Log in</a></p>
+      <div class="co__card" data-co-form aria-busy="true">
+        <div class="co__skel" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      </div>
+    </div>
+
+    <!-- Right: the order -->
+    <aside class="co__side" aria-label="Order summary">
+      <div class="co__card osum osum--page" data-osum>
+        <div class="co__skel" aria-hidden="true"><span></span><span></span><span></span></div>
+      </div>
+    </aside>
+
+    <!-- Pay -->
+    <div class="co__actions" data-co-actions></div>
+  </div>
+
+  <!-- Empty bag / unavailable -->
+  <div class="container co__msg" data-co-msg hidden>
+    <span class="order__seal order__seal--muted" aria-hidden="true"><svg class="icon"><use href="#i-bag"/></svg></span>
+    <h1 class="x-h2" data-co-msg-title>Your bag is empty</h1>
+    <p class="lead" data-co-msg-text>Add a piece you love, then come back to check out.</p>
+    <div class="order__actions">
+      <a class="btn btn--primary" href="/shop">Browse the collection</a>
+      <a class="btn btn--outline" href="https://wa.me/918329732924">Order on WhatsApp</a>
+    </div>
+  </div>
+</section>

@@ -6,6 +6,7 @@ Each page in src/pages starts with a header block:
     DESC: ...
     BODY: body-class
     ROBOTS: noindex, follow        (optional; default lets search engines index the page)
+    LAYOUT: checkout               (optional; slim checkout header and footer instead of the shop's)
     ---
 The page's canonical address is SITE_URL + its clean path (/, /shop, /about ...).
 Product and collection pages get their own title, description, canonical and
@@ -71,7 +72,13 @@ def build() -> None:
         raw = page.read_text(encoding="utf-8")
         meta_block, body = raw.split("\n---\n", 1)
         meta = dict(line.split(": ", 1) for line in meta_block.strip().splitlines())
-        html_out = head_for(head, page.stem, meta) + "\n" + sprite + header + '\n<main id="main">\n' + body + footer
+        top, bottom = header, footer
+        if meta.get("LAYOUT") == "checkout":
+            # Slim bar instead of the shop's header and footer; the bag, menu and search drawers stay
+            # (the page scripts expect them), and so do the toast and scripts.
+            top = part("header-checkout.html") + header[header.index("<!-- Mobile menu drawer -->"):]
+            bottom = "</main>\n" + part("footer-checkout.html") + footer[footer.index('<div class="toast"'):]
+        html_out = head_for(head, page.stem, meta) + "\n" + sprite + top + '\n<main id="main">\n' + body + bottom
         (OUT / page.name).write_text(html_out, encoding="utf-8")
         print("built", page.name)
 

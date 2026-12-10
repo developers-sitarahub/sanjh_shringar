@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
-PAGES = {"shop", "product", "about", "contact", "policies", "order", "account"}
+PAGES = {"shop", "product", "about", "contact", "policies", "order", "account", "checkout"}
 PORT = 8090
 
 

@@ -31,7 +31,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE, OUT = ROOT / "site", ROOT / "server"
-PAGES = ["shop", "product", "about", "contact", "policies", "order", "account"]
+PAGES = ["shop", "product", "about", "contact", "policies", "order", "account", "checkout"]
 SITE_URL = "https://www.sanjhshringar.com"   # same as tools/build.py
 SEO_TAIL = " Made to your measurements, with free video-call styling."
 

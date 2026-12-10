@@ -9,6 +9,7 @@ global.location = { origin: "https://sanjh.wix-site-host.com", href: "" };
 global.window = { SS_WIX: { clientId: "test-client", categories: { bridal: ["Bridal"], "under-3k": ["Under 3k"] } } };
 let cart = null;
 let payServer = {};
+let coupon = null;
 const paySeen = [];
 const product = {
   id: "p1", slug: "maroon-floral-lehenga", name: "Maroon Floral Lehenga", visible: true,
@@ -103,8 +104,15 @@ global.fetch = async (url, opts = {}) => {
     lineItems: [{ productName: { original: "Maroon Floral Lehenga" }, quantity: 2, price: { amount: "14665" }, totalPriceBeforeTax: { amount: "29330" },
       image: "wix:image://v1/abc~mv2.jpg/x.jpg", descriptionLines: [{ name: { original: "Size" }, plainText: { original: "M" } }], physicalProperties: { sku: "SS-001" } }] } });
   if (u.pathname.startsWith("/ecom/v1/orders/")) return ok({ message: "not found" }, 404);
+  // Promo codes: SAVE10 is a real Wix coupon; anything else is refused the way Wix does
+  if (u.pathname === "/ecom/v2/carts/current/add-coupon") {
+    if (body.coupon.code !== "SAVE10") return ok({ message: "No coupon was found", details: { applicationError: { code: "INVALID_COUPON_CODE" } } }, 400);
+    coupon = { id: "cp1", code: "SAVE10" }; return ok({ cart });
+  }
+  if (u.pathname === "/ecom/v2/carts/current/remove-coupon") { if (body.couponId !== "cp1") throw new Error("wrong coupon id"); coupon = null; return ok({ cart }); }
   if (u.pathname === "/ecom/v1/checkouts/cart1") return ok({ checkout: { id: "cart1", completed: false, currency: "INR", buyerInfo: { email: "riya@example.com" },
-    priceSummary: { subtotal: { amount: "14665" }, total: { amount: "14665" } },
+    appliedDiscounts: coupon ? [{ coupon: { id: coupon.id, code: coupon.code } }] : [],
+    priceSummary: { subtotal: { amount: "14665" }, discount: { amount: coupon ? "1466.50" : "0" }, total: { amount: coupon ? "13198.50" : "14665" } },
     shippingInfo: { shippingDestination: { address: { addressLine1: "12 Lake Road", city: "Kolkata", country: "IN" }, contactDetails: { firstName: "Riya", lastName: "Sen" } } },
     lineItems: [{ productName: { original: "Maroon Floral Lehenga" }, quantity: 1, price: { amount: "14665" }, totalPriceBeforeTax: { amount: "14665" },
       media: "wix:image://v1/abc~mv2.jpg/x.jpg", descriptionLines: [{ name: { original: "Size" }, plainText: { original: "M" } }] }] } });
@@ -206,6 +214,12 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   location.href = ""; await W.checkout();
   assert(location.href === "https://checkout.wix.com/xyz", "without Razorpay keys on the server the bag still uses Wix checkout");
   delete window.Razorpay; payServer = {};
+  let bad = null; try { await W.applyCoupon("cart1", "WRONG"); } catch (e) { bad = e; }
+  assert(bad && bad.message === "This promo code isn't valid.", "a wrong promo code says so in plain words");
+  let withCode = await W.applyCoupon("cart1", " SAVE10 ");
+  assert(withCode.couponRefs[0].code === "SAVE10" && withCode.discount === 1466.5 && withCode.total === 13198.5, "a promo code lowers the checkout total that Razorpay charges");
+  withCode = await W.removeCoupon("cart1", "cp1");
+  assert(!withCode.couponRefs.length && withCode.total === 14665, "removing the code restores the total");
   const k = await W.getCheckout("cart1");
   assert(k.completed === false && k.total === 14665 && k.items[0].name === "Maroon Floral Lehenga" && k.items[0].desc[0] === "Size: M", "unpaid checkout read back with its items and value");
   assert(k.email === "riya@example.com" && k.shipTo.name === "Riya Sen" && k.items[0].image.includes("abc~mv2.jpg"), "checkout buyer, address and line image mapped");
