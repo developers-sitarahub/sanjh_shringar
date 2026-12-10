@@ -541,7 +541,7 @@
       add: function (p, sel, qty) { return W.addToCart(p.id, sel.variantId, qty); },
       qty: function (lineId, q) { return W.updateLine(lineId, q); },
       remove: function (lineId) { return W.removeLine(lineId); },
-      checkout: function (addr) { return W.checkout(addr); }
+      checkout: function (addr, onStep) { return W.checkout(addr, onStep); }
     } : {
       view: function () {
         var lines = local.map(function (i) {
@@ -760,7 +760,7 @@
           }), 4000);
         }
       }
-      saving.then(function () { return Cart.checkout(addr); }).catch(function (err) {
+      saving.then(function () { return Cart.checkout(addr, function (msg) { btn.textContent = msg; }); }).catch(function (err) {
         showToast((err && err.message) || "Checkout is unavailable. Please order on WhatsApp.");
         btn.disabled = false; btn.innerHTML = '<svg class="icon"><use href="#i-shield"/></svg> Continue to payment';
       });
@@ -1818,7 +1818,7 @@
       if (t.hasAttribute("data-order-print")) { window.print(); return; }
       if (t.hasAttribute("data-order-bag")) { var b = $("[data-open-cart]"); if (b) b.click(); return; }
       t.disabled = true; t.textContent = "Opening secure checkout…";
-      W.checkout().catch(function (err) {
+      W.checkout(null, function (msg) { t.textContent = msg; }).catch(function (err) {
         t.disabled = false; t.innerHTML = '<svg class="icon"><use href="#i-shield"/></svg> Try payment again';
         showToast(err && err.message ? err.message : "Checkout is unavailable right now. Please try again.");
       });
@@ -1832,7 +1832,15 @@
       var LAST = "ss-last-order";
       var id = params.get("orderId") || params.get("order") || load(LAST, "");
       if (!id) { fail("No order to show", "Once you complete a purchase, your bill will appear here."); return; }
-      W.getOrder(id).then(function (o) {
+      // Straight after a Razorpay payment Wix may take a moment to mark the order Paid: look again a few times
+      var justPaid = params.get("paid") === "razorpay";
+      var getPaid = function (tries) {
+        return W.getOrder(id).then(function (o) {
+          if (!justPaid || o.paymentStatus === "PAID" || tries <= 1) return o;
+          return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return getPaid(tries - 1); });
+        });
+      };
+      getPaid(5).then(function (o) {
         save(LAST, o.id);
         try { localStorage.removeItem(W.pendingKey); } catch (e) { /* unavailable */ }
         var cancelled = o.status === "CANCELED" || o.paymentStatus === "CANCELED" || o.paymentStatus === "DECLINED";

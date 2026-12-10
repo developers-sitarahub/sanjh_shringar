@@ -252,4 +252,115 @@ const callsBefore = w.calls.length;
 await get("/feeds/google-products.xml", w.f);
 say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of asking Wix every time");
 
+// ---------- Razorpay payments: /api/pay/start, /confirm, /webhook (Razorpay and Wix are stubbed) ----------
+{
+  const { createHmac } = await import("node:crypto");
+  const PAY = { SS_RAZORPAY_KEY_ID: "rzp_test_abc", SS_RAZORPAY_KEY_SECRET: "sek", SS_RAZORPAY_WEBHOOK_SECRET: "hook", SS_WIX_ORDERS_KEY: "wixkey" };
+  const CK = "e12511b2-9e26-424e-8e8e-cf26ad9a48a9";
+  const sign = (secret, msg) => createHmac("sha256", secret).update(msg).digest("hex");
+  const checkout = (over = {}) => Object.assign({ id: CK, completed: false, currency: "INR",
+    lineItems: [{ quantity: 2 }], buyerInfo: { email: "a@example.com" },
+    billingInfo: { address: { addressLine: "1 Road" }, contactDetails: { firstName: "Asha", lastName: "Rao", phone: "+919000000000" } },
+    payNow: { total: { amount: "13675.00" } } }, over);
+  // A pretend Razorpay + Wix; `state` lets each test say how they behave and records what was asked
+  const world = (state = {}) => {
+    const calls = [];
+    const st = Object.assign({ ck: checkout(), notes: { checkoutId: CK }, payStatus: "captured", payAmount: 1367500, createOrder: 200 }, state);
+    const f = async (u, o = {}) => {
+      const m = o.method || "GET", body = o.body ? JSON.parse(o.body) : undefined;
+      calls.push({ u, m, body, auth: (o.headers || {}).Authorization });
+      const j = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+      if (u === "https://api.razorpay.com/v1/orders" && m === "POST") return j({ id: "order_1", amount: body.amount, notes: body.notes });
+      if (u === "https://api.razorpay.com/v1/orders/order_1" && m === "GET") return j({ id: "order_1", amount: 1367500, notes: st.notes });
+      if (u === "https://api.razorpay.com/v1/orders/order_1" && m === "PATCH") { st.notes = body.notes; return j({ id: "order_1", notes: body.notes }); }
+      if (u === "https://api.razorpay.com/v1/payments/pay_1" && m === "GET") return j({ id: "pay_1", order_id: "order_1", status: st.payStatus, amount: st.payAmount, currency: "INR", method: "upi" });
+      if (u === "https://api.razorpay.com/v1/payments/pay_1/capture") return j({ id: "pay_1", order_id: "order_1", status: "captured", amount: st.payAmount, currency: "INR" });
+      if (u === "https://www.wixapis.com/ecom/v1/checkouts/" + CK) return j({ checkout: st.ck });
+      if (u.endsWith("/create-order")) return st.createOrder === 200 ? j({ orderId: "wix-order-1" }) : j({ message: "gone" }, st.createOrder);
+      if (u === "https://www.wixapis.com/ecom/v1/orders" && m === "POST") return j({ order: { id: "wix-order-2" } });
+      if (u.endsWith("/add-payment")) return st.addPayment ? j({ message: st.addPayment.msg }, st.addPayment.status) : j({ paymentsIds: ["x"] });
+      return j({ message: "unexpected " + m + " " + u }, 500);
+    };
+    return { f, calls, st };
+  };
+  const post = (path, body, env, f, headers = {}) => worker.fetch(new Request("https://example.test" + path,
+    { method: "POST", headers, body: typeof body === "string" ? body : JSON.stringify(body) }), env, {}, f)
+    .then(async (res) => ({ res, data: await res.json() }));
+  const ok = (cond, msg) => { console.log((cond ? "ok  - " : "FAIL: ") + msg); if (!cond) failed++; };
+
+  let w = world();
+  let r = await worker.fetch(new Request("https://example.test/api/pay/start"), {}, {}, w.f);
+  ok((await r.json()).ready === false, "pay/start says not ready until the Razorpay keys are set");
+  r = await post("/api/pay/start", { checkoutId: CK }, {}, w.f);
+  ok(r.res.status === 503 && r.data.code === "NOT_READY" && w.calls.length === 0, "without keys the bag is told to use Wix checkout");
+
+  w = world();
+  r = await post("/api/pay/start", { checkoutId: CK, amount: 1 }, PAY, w.f);
+  const made = w.calls.find((c) => c.u === "https://api.razorpay.com/v1/orders");
+  ok(r.res.status === 200 && r.data.orderId === "order_1" && r.data.keyId === "rzp_test_abc" && r.data.amount === 1367500 && r.data.items === 2,
+    "pay/start opens a Razorpay order for the Wix checkout total in paise (the browser's amount is ignored)");
+  ok(made && made.body.notes.checkoutId === CK && made.auth === "Basic " + btoa("rzp_test_abc:sek"), "the Razorpay order is tagged with the checkout and uses the key pair");
+  ok(r.data.prefill.name === "Asha Rao" && r.data.prefill.email === "a@example.com" && r.data.prefill.contact === "+919000000000" && !JSON.stringify(r.data).includes("sek"),
+    "the payment window is pre-filled and the secret never reaches the browser");
+  ok(w.calls.find((c) => c.u.includes("/ecom/v1/checkouts/")).auth === "wixkey", "the checkout is read with the Wix orders key");
+
+  r = await post("/api/pay/start", { checkoutId: CK }, PAY, world({ ck: checkout({ completed: true }) }).f);
+  ok(r.res.status === 409 && r.data.code === "ALREADY_ORDERED", "an already-ordered bag can't be paid twice");
+  r = await post("/api/pay/start", { checkoutId: CK }, PAY, world({ ck: checkout({ billingInfo: {} }) }).f);
+  ok(r.res.status === 409 && r.data.code === "NEED_ADDRESS", "a bag without an address goes to Wix checkout instead");
+  r = await post("/api/pay/start", { checkoutId: "../x" }, PAY, world().f);
+  ok(r.res.status === 400, "only real checkout ids are accepted");
+
+  const good = { razorpay_order_id: "order_1", razorpay_payment_id: "pay_1", razorpay_signature: sign("sek", "order_1|pay_1") };
+  w = world();
+  r = await post("/api/pay/confirm", Object.assign({}, good, { razorpay_signature: sign("wrong", "order_1|pay_1") }), PAY, w.f);
+  ok(r.res.status === 400 && !w.calls.some((c) => c.u.includes("wixapis")), "a forged Razorpay signature records nothing");
+
+  w = world();
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  const addPay = w.calls.find((c) => c.u.endsWith("/add-payment"));
+  ok(r.res.status === 200 && r.data.orderId === "wix-order-1" && r.data.checkoutId === CK, "a verified payment creates the Wix order from the checkout");
+  ok(addPay && addPay.u.includes("/orders/wix-order-1/") && addPay.body.payments[0].amount.amount === "13675.00" && addPay.body.payments[0].status === "APPROVED"
+    && addPay.body.payments[0].regularPaymentDetails.providerTransactionId === "pay_1", "the Razorpay payment is added to the Wix order");
+  ok(w.st.notes.wixOrderId === "wix-order-1" && w.st.notes.wixPaid === "1", "the Wix order id is written back onto the Razorpay order");
+  const n = w.calls.length;
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  ok(r.res.status === 200 && r.data.orderId === "wix-order-1" && !w.calls.slice(n).some((c) => c.u.endsWith("/create-order")), "confirming twice doesn't make a second order");
+
+  w = world({ payStatus: "authorized" });
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  ok(r.res.status === 200 && w.calls.some((c) => c.u.endsWith("/payments/pay_1/capture")), "an authorised-only payment is captured first");
+  w = world({ payStatus: "failed" });
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  ok(r.res.status === 502 && !w.calls.some((c) => c.u.endsWith("/create-order")) && r.data.paymentId === "pay_1", "no order is made for a payment Razorpay doesn't have");
+  w = world({ ck: checkout({ payNow: { total: { amount: "20000.00" } } }) });
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  ok(r.res.status === 502 && !w.calls.some((c) => c.u.endsWith("/create-order")), "no order is made when the bag changed after paying");
+  w = world({ notes: { checkoutId: CK, wixOrderId: "wix-order-9" } });
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  ok(r.res.status === 200 && r.data.orderId === "wix-order-9" && !w.calls.some((c) => c.u.endsWith("/create-order")) && w.calls.some((c) => c.u.includes("/orders/wix-order-9/add-payment")),
+    "an order made on an earlier try only gets its payment added");
+  w = world({ addPayment: { status: 409, msg: "payment already exists" } });
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  ok(r.res.status === 200, "a payment Wix already has counts as done");
+  w = world({ createOrder: 404 });
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  const manual = w.calls.find((c) => c.u === "https://www.wixapis.com/ecom/v1/orders");
+  ok(r.res.status === 200 && r.data.orderId === "wix-order-2" && manual && manual.body.order.checkoutId === CK, "if Wix retires create-order, the order is built from the checkout instead");
+  w = world({ notes: [] });
+  r = await post("/api/pay/confirm", good, PAY, w.f);
+  ok(r.res.status === 400 && !w.calls.some((c) => c.u.includes("wixapis")), "a Razorpay payment that didn't start on our bag is ignored");
+
+  const event = JSON.stringify({ event: "payment.captured", payload: { payment: { entity: { id: "pay_1", order_id: "order_1" } } } });
+  w = world();
+  r = await post("/api/pay/webhook", event, PAY, w.f, { "X-Razorpay-Signature": sign("hook", event) });
+  ok(r.res.status === 200 && r.data.orderId === "wix-order-1", "Razorpay's webhook records the order when the customer's page never came back");
+  w = world();
+  r = await post("/api/pay/webhook", event, PAY, w.f, { "X-Razorpay-Signature": sign("nope", event) });
+  ok(r.res.status === 401 && w.calls.length === 0, "a webhook with a bad signature is refused");
+  w = world({ notes: [] });
+  r = await post("/api/pay/webhook", event, PAY, w.f, { "X-Razorpay-Signature": sign("hook", event) });
+  ok(r.res.status === 200 && r.data.ignored, "webhooks for Wix-checkout payments are acknowledged and left alone");
+}
+
 if (failed) process.exitCode = 1;

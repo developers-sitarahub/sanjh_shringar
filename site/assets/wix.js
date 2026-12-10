@@ -637,7 +637,7 @@
       .catch(function (e) { if (e.status !== 404) throw e; });
   }
 
-  function checkout(addr) {
+  function checkout(addr, onStep) {
     return getCart().then(function (cart) {
       if (!cart.id || !cart.lines.length) throw new Error("Your bag is empty.");
       // If Wix refuses the address the customer just types it on the Wix checkout instead.
@@ -645,6 +645,82 @@
         console.warn("[Sanjh Shringar] Couldn't pre-fill the checkout address:", e && e.message); return cart;
       }) : cart;
     }).then(function (cart) {
+      // Razorpay right here when the server is set up for it; otherwise Wix's own checkout pages
+      return payHere(cart.id, onStep).then(function (done) { if (!done) return wixCheckout(cart); });
+    });
+  }
+
+  /* ---------- Pay with Razorpay on our own page ----------
+     /api/pay/start (server/entry.mjs) opens a Razorpay order for the bag's Wix checkout total. Razorpay's
+     window takes the payment; /api/pay/confirm checks it and records the paid order in Wix, then the
+     customer lands on the bill. Resolves false when the server isn't set up for it (use Wix checkout). */
+  var RZP_JS = "https://checkout.razorpay.com/v1/checkout.js";
+  var rzpLoad = null;
+  function loadRazorpay() {
+    if (window.Razorpay) return Promise.resolve();
+    if (!rzpLoad) rzpLoad = new Promise(function (ok, fail) {
+      var s = document.createElement("script");
+      s.src = RZP_JS; s.async = true;
+      s.onload = function () { ok(); };
+      s.onerror = function () { rzpLoad = null; fail(new Error("The payment window couldn't load. Please check your connection and try again.")); };
+      document.head.appendChild(s);
+    });
+    return rzpLoad;
+  }
+  function postJson(path, body) {
+    return fetch(location.origin + path, { method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+      .then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) { j = j || {}; j.httpStatus = r.status; return j; });
+      });
+  }
+  function confirmPayment(resp, tries) {
+    return postJson("/api/pay/confirm", resp).then(function (j) {
+      if (j.httpStatus === 200 && j.orderId) return j;
+      // Recording can race Razorpay's own notice to the server; a short wait usually settles it
+      if (j.httpStatus >= 500 && tries > 1) return new Promise(function (r) { setTimeout(r, 2500); }).then(function () { return confirmPayment(resp, tries - 1); });
+      throw new Error(j.error || "We couldn't confirm your payment. Please contact us before paying again.");
+    }, function () {
+      if (tries > 1) return new Promise(function (r) { setTimeout(r, 2500); }).then(function () { return confirmPayment(resp, tries - 1); });
+      throw new Error("Your connection dropped while confirming the payment. Please contact us before paying again; reference " + resp.razorpay_payment_id + ".");
+    });
+  }
+  function payHere(checkoutId, onStep) {
+    var step = onStep || function () {};
+    return postJson("/api/pay/start", { checkoutId: checkoutId }).then(function (s) {
+      // Server not set up (or an older server without this route): Wix checkout
+      if (s.httpStatus === 404 || s.httpStatus === 405 || s.code === "NOT_READY" || s.code === "NEED_ADDRESS") return false;
+      if (s.httpStatus !== 200 || !s.orderId) throw new Error(s.error || "Payment couldn't start. Please try again.");
+      return loadRazorpay().then(function () {
+        return new Promise(function (resolve, reject) {
+          var paid = false;
+          var rzp = new window.Razorpay({
+            key: s.keyId, order_id: s.orderId, amount: s.amount, currency: s.currency,
+            name: "Sanjh Shringar", description: s.items + (s.items === 1 ? " item" : " items"),
+            image: location.origin + "/assets/logo.png",
+            prefill: s.prefill || {}, theme: { color: "#B3164F" },
+            modal: { confirm_close: true, ondismiss: function () {
+              if (!paid) { var e = new Error("Payment cancelled. Your bag is saved."); e.cancelled = true; reject(e); }
+            } },
+            handler: function (resp) {
+              paid = true;
+              step("Confirming your payment…");
+              confirmPayment(resp, 3).then(function (j) {
+                try { localStorage.setItem("ss-last-order", JSON.stringify(j.orderId)); } catch (e) { /* private mode */ }
+                location.href = "/order?orderId=" + encodeURIComponent(j.orderId) + "&paid=razorpay";
+                resolve(true);
+              }, reject);
+            }
+          });
+          rzp.on("payment.failed", function () { /* Razorpay shows the reason and lets the customer retry */ });
+          step("Opening payment…");
+          rzp.open();
+        });
+      });
+    });
+  }
+
+  function wixCheckout(cart) {
+    return Promise.resolve().then(function () {
       var origin = location.origin;
       // Paid -> thankYouPageUrl. Leaving payment, or "back to bag" inside Wix checkout -> the cancelled view.
       var body = { ecomCheckout: { checkoutId: cart.id }, callbacks: {

@@ -8,6 +8,8 @@ global.document = { createElement: () => { let t = ""; return { set innerHTML(v)
 global.location = { origin: "https://sanjh.wix-site-host.com", href: "" };
 global.window = { SS_WIX: { clientId: "test-client", categories: { bridal: ["Bridal"], "under-3k": ["Under 3k"] } } };
 let cart = null;
+let payServer = {};
+const paySeen = [];
 const product = {
   id: "p1", slug: "maroon-floral-lehenga", name: "Maroon Floral Lehenga", visible: true,
   media: { main: { image: "wix:image://v1/abc~mv2.jpg/x.jpg#originWidth=800" }, itemsInfo: { items: [{ image: { url: "https://static.wixstatic.com/media/def~mv2.jpg" } }] } },
@@ -29,6 +31,11 @@ global.fetch = async (url, opts = {}) => {
   const u = new URL(url); const body = opts.body ? JSON.parse(opts.body) : null;
   calls.push(`${opts.method || "GET"} ${u.pathname}`);
   const ok = (j, status = 200) => ({ ok: status < 400, status, json: async () => j });
+  // Our own server's Razorpay routes (server/entry.mjs); 404 = an older server without them
+  if (u.origin === location.origin && u.pathname.startsWith("/api/pay/")) {
+    const r = payServer[u.pathname.slice(9)];
+    return r ? (paySeen.push({ path: u.pathname, body }), ok(r, r.httpStatus || 200)) : ok({}, 404);
+  }
   if (u.pathname === "/oauth2/token") return ok({ access_token: "tok", refresh_token: "ref", expires_in: 14400 });
   if (opts.headers && opts.headers.Authorization !== "tok") throw new Error("missing raw token header");
   if (u.pathname === "/categories/v1/categories/query" && !body.returnNonVisibleCategories) throw new Error("hidden categories not requested");
@@ -168,6 +175,24 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(location.href === "https://checkout.wix.com/xyz", "checkout redirects to Wix hosted checkout");
   const pend = JSON.parse(localStorage.getItem(W.pendingKey) || "null");
   assert(pend && pend.id === "cart1" && pend.at > 0, "checkout remembers which checkout the buyer went to pay");
+  // Server set up for Razorpay: the payment window opens on our page and the paid order's bill follows
+  payServer = { start: { keyId: "rzp_test_k", orderId: "order_1", amount: 1466500, currency: "INR", items: 1, prefill: { name: "Riya Sen" } },
+    confirm: { orderId: "o1", checkoutId: "cart1" } };
+  let rzpOpts = null; const steps = [];
+  window.Razorpay = function (o) { rzpOpts = o; this.on = () => {}; this.open = () => setTimeout(() => o.handler({ razorpay_order_id: "order_1", razorpay_payment_id: "pay_1", razorpay_signature: "sig" }), 0); };
+  location.href = "";
+  await W.checkout(null, (m) => steps.push(m));
+  assert(rzpOpts && rzpOpts.key === "rzp_test_k" && rzpOpts.order_id === "order_1" && rzpOpts.amount === 1466500 && rzpOpts.prefill.name === "Riya Sen", "Razorpay opens with the server's order, amount and pre-filled details");
+  assert(paySeen[0].body.checkoutId === "cart1" && paySeen[1].path === "/api/pay/confirm" && paySeen[1].body.razorpay_payment_id === "pay_1", "the bag's checkout is sent to start, and Razorpay's answer to confirm");
+  assert(location.href === "/order?orderId=o1&paid=razorpay" && JSON.parse(localStorage.getItem("ss-last-order")) === "o1", "after paying the customer lands on the bill, with no Wix checkout page");
+  assert(steps.join("|") === "Opening payment…|Confirming your payment…", "the button says what is happening");
+  window.Razorpay = function (o) { this.on = () => {}; this.open = () => setTimeout(() => o.modal.ondismiss(), 0); };
+  let cancelled = null; try { await W.checkout(); } catch (e) { cancelled = e; }
+  assert(cancelled && cancelled.cancelled && /bag is saved/.test(cancelled.message), "closing the payment window keeps the bag and says so");
+  payServer = { start: { error: "not set up", code: "NOT_READY", httpStatus: 503 } };
+  location.href = ""; await W.checkout();
+  assert(location.href === "https://checkout.wix.com/xyz", "without Razorpay keys on the server the bag still uses Wix checkout");
+  delete window.Razorpay; payServer = {};
   const k = await W.getCheckout("cart1");
   assert(k.completed === false && k.total === 14665 && k.items[0].name === "Maroon Floral Lehenga" && k.items[0].desc[0] === "Size: M", "unpaid checkout read back with its items and value");
   assert(k.email === "riya@example.com" && k.shipTo.name === "Riya Sen" && k.items[0].image.includes("abc~mv2.jpg"), "checkout buyer, address and line image mapped");

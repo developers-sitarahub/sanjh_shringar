@@ -8,6 +8,8 @@ storefront clean URLs on Wix-managed headless hosting.
                           (Instagram blocks other sites from showing it directly; nothing is stored)
     POST /api/google-login -> "Log in with Google" through the shop's own Google app (so Google says
                           "Sanjh Shringar", not "Wix.com"); see googleLogin() below
+    POST /api/pay/start|confirm|webhook -> pay with Razorpay on our own page and record the order in Wix;
+                          see payStart() below
     /sitemaps/site.xml -> every page, collection and visible product, read live from Wix Stores
     /feeds/google-products.xml -> Google Merchant Center product feed, read live from Wix Stores
                           (Wix answers /sitemap.xml itself, so that address never reaches this worker)
@@ -151,12 +153,225 @@ async function googleLogin(request, env, fetchImpl) {
   }
 }
 
+/* ---------- Pay with Razorpay on our own page (no Wix checkout pages) ----------
+   1. POST /api/pay/start {checkoutId}: reads the bag's Wix checkout (the amount always comes from Wix,
+      never from the browser) and opens a Razorpay order for that amount, tagged with the checkout id.
+   2. Razorpay's window takes the payment. The browser posts Razorpay's signed answer to
+      POST /api/pay/confirm, which checks the signature with the Key Secret, makes sure Razorpay really
+      has the money, then records the order in Wix: the order is made from the checkout (same items,
+      prices, address, stock rules as a Wix checkout order) and the Razorpay payment is added to it.
+   3. POST /api/pay/webhook: Razorpay's own call for each captured payment, so an order is still recorded
+      when the customer's phone drops before step 2. Steps 2 and 3 are safe to run twice: the Wix order id
+      is written back onto the Razorpay order, and a payment already on the order isn't added again.
+   Hidden server settings: SS_RAZORPAY_KEY_ID, SS_RAZORPAY_KEY_SECRET, SS_RAZORPAY_WEBHOOK_SECRET, and a Wix
+   API key with order permissions in SS_WIX_ORDERS_KEY (falls back to SS_WIX_MEMBERS_KEY). Until the
+   Razorpay keys are set, GET /api/pay/start says {ready:false} and the bag keeps using Wix's checkout. */
+const RZP = "https://api.razorpay.com/v1";
+const CHECKOUT_ID = /^[0-9a-f-]{36}$/i;
+function payKeys(env) {
+  return {
+    id: serverSetting("SS_RAZORPAY_KEY_ID", env), secret: serverSetting("SS_RAZORPAY_KEY_SECRET", env),
+    hook: serverSetting("SS_RAZORPAY_WEBHOOK_SECRET", env),
+    wix: serverSetting("SS_WIX_ORDERS_KEY", env) || serverSetting("SS_WIX_MEMBERS_KEY", env)
+  };
+}
+async function callJson(fetchImpl, url, method, body, headers) {
+  const res = await fetchImpl(url, { method, headers: Object.assign({ "Content-Type": "application/json" }, headers),
+    body: body === undefined ? undefined : JSON.stringify(body) });
+  const text = await res.text();
+  let data = {};
+  try { data = text ? JSON.parse(text) : {}; } catch (e) { data = {}; }
+  if (!res.ok) {
+    const err = new Error(method + " " + url.replace(/^https:[/][/][^/]+/, "") + " " + res.status + " " + text.slice(0, 300));
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
+const wixApi = (f, keys, method, path, body) => callJson(f, WIX + path, method, body, { Authorization: keys.wix, "wix-site-id": WIX_SITE_ID });
+const rzpApi = (f, keys, method, path, body) => callJson(f, RZP + path, method, body, { Authorization: "Basic " + btoa(keys.id + ":" + keys.secret) });
+
+async function hmacHex(secret, message) {
+  const enc = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(message)));
+  return Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+function sameText(a, b) {
+  a = String(a || ""); b = String(b || "");
+  if (!a || a.length !== b.length) return false;
+  let d = 0;
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+const toPaise = (m) => Math.round(Number(m && m.amount) * 100);
+const checkoutTotal = (ck) => toPaise((ck.payNow && ck.payNow.total) || (ck.priceSummary && ck.priceSummary.total));
+async function loadCheckout(f, keys, id) {
+  const r = await wixApi(f, keys, "GET", "/ecom/v1/checkouts/" + encodeURIComponent(id));
+  if (!r.checkout) throw new Error("checkout " + id + " not found");
+  return r.checkout;
+}
+async function readJson(request) { try { return await request.json(); } catch (e) { return {}; } }
+
+async function payStart(request, env, f) {
+  const keys = payKeys(env);
+  const ready = !!(keys.id && keys.secret && keys.wix);
+  if (request.method === "GET") return reply(200, { ready });
+  if (request.method !== "POST") return reply(405, { error: "Use POST" });
+  if (!ready) return reply(503, { error: "Online payment isn't set up yet.", code: "NOT_READY" });
+  const id = String((await readJson(request)).checkoutId || "");
+  if (!CHECKOUT_ID.test(id)) return reply(400, { error: "Your bag couldn't be found. Please refresh and try again." });
+  try {
+    const ck = await loadCheckout(f, keys, id);
+    if (ck.completed) return reply(409, { error: "This bag has already been ordered.", code: "ALREADY_ORDERED" });
+    if (!(ck.lineItems || []).length) return reply(400, { error: "Your bag is empty." });
+    // Wix needs a billing address on paid orders; without one the customer finishes on Wix's checkout
+    if (!(ck.billingInfo && ck.billingInfo.address && ck.billingInfo.address.addressLine)) return reply(409, { error: "Address missing.", code: "NEED_ADDRESS" });
+    const amount = checkoutTotal(ck);
+    if (!(amount >= 100)) return reply(400, { error: "This bag has nothing to pay." });
+    const currency = ck.currency || "INR";
+    const order = await rzpApi(f, keys, "POST", "/orders", { amount, currency, receipt: id.slice(0, 40), notes: { checkoutId: id } });
+    const cd = (ck.shippingInfo && ck.shippingInfo.shippingDestination && ck.shippingInfo.shippingDestination.contactDetails) || ck.billingInfo.contactDetails || {};
+    return reply(200, { keyId: keys.id, orderId: order.id, amount, currency, items: ck.lineItems.reduce((n, l) => n + (l.quantity || 1), 0),
+      prefill: { name: [cd.firstName, cd.lastName].filter(Boolean).join(" "), email: (ck.buyerInfo && ck.buyerInfo.email) || "", contact: cd.phone || "" } });
+  } catch (e) {
+    console.error("pay/start failed:", e && e.message);
+    return reply(502, { error: "Payment couldn't start. Please try again in a moment." });
+  }
+}
+
+const wixMoney = (m) => (m && m.amount != null ? { amount: String(m.amount) } : undefined);
+// Only used if Wix removes "create order from checkout" (planned for 2027-02-01): the same order, built by hand.
+function orderFromCheckout(ck) {
+  const ship = (ck.shippingInfo && ck.shippingInfo.selectedCarrierServiceOption) || {};
+  const ps = ck.priceSummary || {};
+  const buyer = ck.buyerInfo || {};
+  return {
+    order: {
+      checkoutId: ck.id, currency: ck.currency, channelInfo: { type: "WEB" }, taxIncludedInPrice: !!ck.taxIncludedInPrice,
+      weightUnit: ck.weightUnit, currencyConversionDetails: { originalCurrency: ck.currency, conversionRate: "1" },
+      buyerInfo: { email: buyer.email, contactId: buyer.contactId, visitorId: buyer.visitorId, memberId: buyer.memberId },
+      billingInfo: ck.billingInfo,
+      shippingInfo: { code: ship.code, title: ship.title || "Delivery", cost: { price: wixMoney(ship.cost && ship.cost.price) || { amount: "0" } },
+        logistics: { deliveryTime: (ship.logistics && ship.logistics.deliveryTime) || "", shippingDestination: ck.shippingInfo && ck.shippingInfo.shippingDestination } },
+      priceSummary: { subtotal: wixMoney(ps.subtotal), shipping: wixMoney(ps.shipping), tax: wixMoney(ps.tax), discount: wixMoney(ps.discount), total: wixMoney(ps.total) },
+      lineItems: (ck.lineItems || []).map((li) => ({
+        quantity: li.quantity, catalogReference: li.catalogReference, productName: li.productName,
+        itemType: li.itemType || { preset: "PHYSICAL" }, descriptionLines: li.descriptionLines, image: li.media,
+        physicalProperties: li.physicalProperties, paymentOption: li.paymentOption || "FULL_PAYMENT_ONLINE",
+        price: wixMoney(li.price), priceBeforeDiscounts: wixMoney(li.priceBeforeDiscounts),
+        totalPriceBeforeTax: wixMoney(li.totalPriceBeforeTax), totalPriceAfterTax: wixMoney(li.totalPriceAfterTax),
+        taxDetails: { taxRate: (li.taxDetails && li.taxDetails.taxRate) || "0", totalTax: wixMoney(li.taxDetails && li.taxDetails.totalTax) || { amount: "0" } }
+      }))
+    }
+  };
+}
+async function findOrderId(f, keys, checkoutId) {
+  const r = await wixApi(f, keys, "POST", "/ecom/v1/orders/search", { search: { filter: { checkoutId: { $eq: checkoutId } }, cursorPaging: { limit: 1 } } });
+  return ((r.orders || [])[0] || {}).id || "";
+}
+async function createWixOrder(f, keys, ck, pay) {
+  if (!ck.completed && checkoutTotal(ck) !== pay.amount) {
+    throw new Error("bag total " + checkoutTotal(ck) + " differs from paid " + pay.amount + " (checkout " + ck.id + ")");
+  }
+  try {
+    const r = await wixApi(f, keys, "POST", "/ecom/v1/checkouts/" + encodeURIComponent(ck.id) + "/create-order", {});
+    if (r.orderId) return r.orderId;
+    throw new Error("create-order gave no order id");
+  } catch (e) {
+    if (e.status === 409) { const id = await findOrderId(f, keys, ck.id); if (id) return id; }
+    if (e.status === 404 || e.status === 410 || e.status === 501) {
+      return ((await wixApi(f, keys, "POST", "/ecom/v1/orders", orderFromCheckout(ck))).order || {}).id;
+    }
+    throw e;
+  }
+}
+async function addRazorpayPayment(f, keys, orderId, pay) {
+  try {
+    await wixApi(f, keys, "POST", "/ecom/v1/payments/orders/" + encodeURIComponent(orderId) + "/add-payment", { payments: [{
+      amount: { amount: (pay.amount / 100).toFixed(2) }, status: "APPROVED", refundDisabled: true,
+      regularPaymentDetails: { offlinePayment: false, providerTransactionId: pay.id,
+        paymentMethodName: { buyerLanguageName: "Razorpay", userDefinedName: "Razorpay" + (pay.method ? " (" + pay.method + ")" : "") } }
+    }] });
+  } catch (e) {
+    // Already recorded on an earlier try: Wix refuses a second payment with the same Razorpay id
+    if (e.status === 409 || (e.status === 400 && /exist|duplicate/i.test(e.message))) return;
+    throw e;
+  }
+}
+// Money is with Razorpay: make sure the Wix order exists and shows the payment. Returns null for
+// Razorpay payments that didn't start on our bag (e.g. ones taken through Wix's own checkout).
+async function settlePayment(f, keys, rzpOrderId, paymentId) {
+  const ro = await rzpApi(f, keys, "GET", "/orders/" + encodeURIComponent(rzpOrderId));
+  const notes = Array.isArray(ro.notes) ? {} : Object.assign({}, ro.notes);
+  if (!CHECKOUT_ID.test(notes.checkoutId || "")) return null;
+  if (notes.wixOrderId && notes.wixPaid) return { orderId: notes.wixOrderId, checkoutId: notes.checkoutId };
+  let pay = await rzpApi(f, keys, "GET", "/payments/" + encodeURIComponent(paymentId));
+  if (pay.order_id !== rzpOrderId) throw new Error("payment " + paymentId + " isn't for order " + rzpOrderId);
+  if (pay.status === "authorized") pay = await rzpApi(f, keys, "POST", "/payments/" + encodeURIComponent(paymentId) + "/capture", { amount: pay.amount, currency: pay.currency });
+  if (pay.status !== "captured") throw new Error("payment " + paymentId + " is " + pay.status);
+  if (pay.amount !== ro.amount) throw new Error("payment " + paymentId + " is " + pay.amount + ", order wants " + ro.amount);
+  const saveNotes = (more) => rzpApi(f, keys, "PATCH", "/orders/" + encodeURIComponent(rzpOrderId), { notes: Object.assign(notes, more) })
+    .catch((e) => console.error("couldn't note the Wix order on Razorpay:", e && e.message));
+  let orderId = notes.wixOrderId;
+  if (!orderId) {
+    orderId = await createWixOrder(f, keys, await loadCheckout(f, keys, notes.checkoutId), pay);
+    if (!orderId) throw new Error("Wix gave no order id for checkout " + notes.checkoutId);
+    await saveNotes({ wixOrderId: orderId });
+  }
+  await addRazorpayPayment(f, keys, orderId, pay);
+  await saveNotes({ wixOrderId: orderId, wixPaid: "1" });
+  return { orderId, checkoutId: notes.checkoutId };
+}
+
+async function payConfirm(request, env, f) {
+  const keys = payKeys(env);
+  if (request.method !== "POST") return reply(405, { error: "Use POST" });
+  if (!(keys.id && keys.secret && keys.wix)) return reply(503, { error: "Online payment isn't set up yet." });
+  const b = await readJson(request);
+  const rzpOrderId = String(b.razorpay_order_id || ""), paymentId = String(b.razorpay_payment_id || "");
+  const expected = await hmacHex(keys.secret, rzpOrderId + "|" + paymentId);
+  if (!rzpOrderId || !paymentId || !sameText(expected, b.razorpay_signature)) {
+    return reply(400, { error: "This payment couldn't be verified. If money was taken, please contact us with reference " + (paymentId || "unknown") + "." });
+  }
+  try {
+    const done = await settlePayment(f, keys, rzpOrderId, paymentId);
+    if (!done) return reply(400, { error: "This payment isn't for a bag on this site." });
+    return reply(200, done);
+  } catch (e) {
+    console.error("pay/confirm failed:", paymentId, e && e.message);
+    return reply(502, { error: "Your payment went through, but we couldn't finish recording your order. We'll confirm it shortly; your payment reference is " + paymentId + ".", paymentId });
+  }
+}
+
+async function payWebhook(request, env, f) {
+  const keys = payKeys(env);
+  if (request.method !== "POST") return reply(405, { error: "Use POST" });
+  if (!(keys.hook && keys.id && keys.secret && keys.wix)) return reply(503, { error: "not set up" });
+  const raw = await request.text();
+  if (!sameText(await hmacHex(keys.hook, raw), request.headers.get("x-razorpay-signature"))) return reply(401, { error: "bad signature" });
+  let ev = {};
+  try { ev = JSON.parse(raw); } catch (e) { return reply(400, { error: "bad body" }); }
+  const pay = ev.payload && ev.payload.payment && ev.payload.payment.entity;
+  if ((ev.event !== "payment.captured" && ev.event !== "order.paid") || !pay || !pay.order_id) return reply(200, { ignored: true });
+  try {
+    const done = await settlePayment(f, keys, pay.order_id, pay.id);
+    return reply(200, done ? { ok: true, orderId: done.orderId } : { ignored: true });
+  } catch (e) {
+    console.error("pay/webhook failed:", pay.id, e && e.message);
+    return reply(500, { error: "will retry" });   // Razorpay tries again later
+  }
+}
+
 __SEO__
 export default {
   async fetch(request, env, ctx, fetchImpl = fetch) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\\/+$/, "") || "/";
     if (path === "/api/google-login") return googleLogin(request, env, fetchImpl);
+    if (path === "/api/pay/start") return payStart(request, env, fetchImpl);
+    if (path === "/api/pay/confirm") return payConfirm(request, env, fetchImpl);
+    if (path === "/api/pay/webhook") return payWebhook(request, env, fetchImpl);
     const reel = path.match(REEL);
     if (reel) return reelCover(reel[1], fetchImpl);
     // Wix keeps /sitemap.xml (and any "...-sitemap.xml") for itself, so the store's sitemap lives here
