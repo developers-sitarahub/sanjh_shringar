@@ -222,7 +222,7 @@ async function payStart(request, env, f) {
   const id = String((await readJson(request)).checkoutId || "");
   if (!CHECKOUT_ID.test(id)) return reply(400, { error: "Your bag couldn't be found. Please refresh and try again." });
   try {
-    const ck = await loadCheckout(f, keys, id);
+    const ck = await loadCheckout(f, keys, id).catch((e) => { e.step = "wix-checkout"; throw e; });
     if (ck.completed) return reply(409, { error: "This bag has already been ordered.", code: "ALREADY_ORDERED" });
     if (!(ck.lineItems || []).length) return reply(400, { error: "Your bag is empty." });
     // Wix needs a billing address on paid orders; without one the customer finishes on Wix's checkout
@@ -230,13 +230,15 @@ async function payStart(request, env, f) {
     const amount = checkoutTotal(ck);
     if (!(amount >= 100)) return reply(400, { error: "This bag has nothing to pay." });
     const currency = ck.currency || "INR";
-    const order = await rzpApi(f, keys, "POST", "/orders", { amount, currency, receipt: id.slice(0, 40), notes: { checkoutId: id } });
+    const order = await rzpApi(f, keys, "POST", "/orders", { amount, currency, receipt: id.slice(0, 40), notes: { checkoutId: id } })
+      .catch((e) => { e.step = "razorpay-order"; throw e; });
     const cd = (ck.shippingInfo && ck.shippingInfo.shippingDestination && ck.shippingInfo.shippingDestination.contactDetails) || ck.billingInfo.contactDetails || {};
     return reply(200, { keyId: keys.id, orderId: order.id, amount, currency, items: ck.lineItems.reduce((n, l) => n + (l.quantity || 1), 0),
       prefill: { name: [cd.firstName, cd.lastName].filter(Boolean).join(" "), email: (ck.buyerInfo && ck.buyerInfo.email) || "", contact: cd.phone || "" } });
   } catch (e) {
     console.error("pay/start failed:", e && e.message);
-    return reply(502, { error: "Payment couldn't start. Please try again in a moment." });
+    // Which side refused (and its status code) helps the shop owner fix a key; no key or secret is ever included
+    return reply(502, { error: "Payment couldn't start. Please try again in a moment.", step: (e && e.step) || "server", status: (e && e.status) || 0 });
   }
 }
 
