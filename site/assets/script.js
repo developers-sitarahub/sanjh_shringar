@@ -1283,7 +1283,7 @@
       if (t.hasAttribute("data-wish")) { e.preventDefault(); toggleWish(t.getAttribute("data-wish")); return; }
       if (t.hasAttribute("data-quick")) { e.preventDefault(); quickAdd(t.getAttribute("data-quick")); return; }
       if (busy) return;
-      if (t.hasAttribute("data-checkout")) { location.href = "/checkout"; return; }
+      if (t.hasAttribute("data-checkout")) { location.href = "/secure-checkout"; return; }
       setBusy(true);
       var op = t.hasAttribute("data-cr") ? Cart.remove(t.getAttribute("data-cr")) : Cart.qty(t.getAttribute("data-cq"), +t.getAttribute("data-q"));
       op.then(renderCart).catch(function () { showToast("Couldn't update your bag. Please try again."); })

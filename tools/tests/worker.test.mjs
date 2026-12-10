@@ -22,9 +22,9 @@ await check("/product", 200, "Product", "/product serves the product page");
 await check("/about", 200, "Our Story", "/about serves Our Story");
 await check("/contact", 200, "Contact", "/contact serves Contact");
 await check("/policies", 200, "Shipping", "/policies serves Policies");
-await check("/checkout", 200, "Checkout", "/checkout serves the checkout page");
+await check("/secure-checkout", 200, "Checkout", "/secure-checkout serves the checkout page");
 {
-  const html = await (await worker.fetch(new Request("https://example.test/checkout"), {}, {}, noWix)).text();
+  const html = await (await worker.fetch(new Request("https://example.test/secure-checkout"), {}, {}, noWix)).text();
   const good = /noindex/.test(html) && html.includes("data-co-form") && html.includes("data-osum") && !html.includes('class="footer"');
   console.log((good ? "ok  - " : "FAIL: ") + "the checkout page is kept out of search and uses the slim checkout layout");
   if (!good) failed++;
