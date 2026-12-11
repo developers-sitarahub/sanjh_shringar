@@ -193,10 +193,21 @@
     };
     var list = $(".nav__list");
     if (list) {
-      $$("[data-nav-extra]", list).forEach(function (li) { li.parentNode.removeChild(li); });
-      list.insertAdjacentHTML("beforeend", items.map(function (it) {
-        return '<li data-nav-extra><a class="nav__link" href="' + esc(it.href) + '"' + ext(it.href) + (it.key ? ' data-nav="' + esc(it.key) + '"' : "") + cur(it) + ">" + esc(it.label) + "</a></li>";
-      }).join(""));
+      var html = items.map(function (it) {
+        return '<li data-nav-extra><a class="nav__link" href="' + esc(it.href) + '"' + ext(it.href) + (it.key ? ' data-nav="' + esc(it.key) + '"' : "") + ">" + esc(it.label) + "</a></li>";
+      }).join("");
+      try { localStorage.setItem("ss.navbar.html", html); } catch (e) { /* private mode */ }
+      // Only rebuild when the menu really changed, so it doesn't jump on every page load
+      var sig = function (h) { return h.replace(/\s*aria-current="page"/g, "").replace(/data-nav-extra=""/g, "data-nav-extra"); };
+      var now = $$("[data-nav-extra]", list).map(function (li) { return li.outerHTML; }).join("");
+      if (sig(now) !== sig(html)) {
+        $$("[data-nav-extra]", list).forEach(function (li) { li.parentNode.removeChild(li); });
+        list.insertAdjacentHTML("beforeend", html);
+      }
+      items.forEach(function (it, i) {
+        var a = $$("[data-nav-extra] > a", list)[i]; if (!a) return;
+        if (cur(it)) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
+      });
       // A collection with its own menu item lights up that item instead of "Collection"
       if (items.some(function (it) { return cParam && it.key === cParam; })) {
         var coll = $("[data-nav=collection]", list); if (coll) coll.removeAttribute("aria-current");
