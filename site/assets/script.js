@@ -2075,6 +2075,7 @@
         var wait = resp ? W.confirmPayment(resp, 6) : Promise.reject(new Error(""));
         wait.then(function (j) {
           W.forgetPaidReply(); save(LAST, j.orderId);
+          if (j.code === "DUPLICATE_PAYMENT") showToast(j.error || "This bag was already paid for. Your second payment will be refunded.");
           params.set("orderId", j.orderId); params.delete("pay");
           try { history.replaceState(null, "", "/order?orderId=" + encodeURIComponent(j.orderId) + "&paid=razorpay"); } catch (e) { /* old browser */ }
           showOrder();

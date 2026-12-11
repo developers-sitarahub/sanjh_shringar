@@ -285,6 +285,7 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
       if (u === "https://www.wixapis.com/ecom/v1/checkouts/" + CK) return j({ checkout: st.ck });
       if (u.endsWith("/create-order")) return st.createOrder === 200 ? j({ orderId: "wix-order-1" }) : j({ message: "gone" }, st.createOrder);
       if (u === "https://www.wixapis.com/ecom/v1/orders" && m === "POST") return j({ order: { id: "wix-order-2" } });
+      if (u.endsWith("/ecom/v1/orders/search")) return j({ orders: st.existing ? [{ id: st.existing }] : [] });
       if (u.endsWith("/add-payment")) return st.addPayment ? j({ message: st.addPayment.msg }, st.addPayment.status) : j({ paymentsIds: ["x"] });
       return j({ message: "unexpected " + m + " " + u }, 500);
     };
@@ -346,6 +347,15 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   w = world({ ck: checkout({ payNow: { total: { amount: "20000.00" } } }) });
   r = await post("/api/pay/confirm", good, PAY, w.f);
   ok(r.res.status === 502 && !w.calls.some((c) => c.u.endsWith("/create-order")), "no order is made when the bag changed after paying");
+  // The same bag paid twice: no second Razorpay order, and no second Wix order
+  w = world({ existing: "wix-order-5" });
+  r = await post("/api/pay/start", { checkoutId: CK }, PAY, w.f);
+  ok(r.res.status === 409 && r.data.code === "ALREADY_ORDERED" && r.data.orderId === "wix-order-5" && !w.calls.some((c) => c.u === "https://api.razorpay.com/v1/orders" && c.m === "POST"),
+    "a bag that already has a Wix order can't be paid again");
+  w = world({ existing: "wix-order-5" });
+  r = await post("/api/pay/confirm", { razorpay_order_id: "order_1", razorpay_payment_id: "pay_1", razorpay_signature: sign("sek", "order_1|pay_1") }, PAY, w.f);
+  ok(r.res.status === 409 && r.data.code === "DUPLICATE_PAYMENT" && r.data.orderId === "wix-order-5" && w.st.notes.duplicateOf === "wix-order-5"
+    && !w.calls.some((c) => c.u.endsWith("/create-order") || c.u.endsWith("/add-payment")), "a second payment for an ordered bag makes no second order and is flagged for refund");
   w = world({ notes: { checkoutId: CK, wixOrderId: "wix-order-9" } });
   r = await post("/api/pay/confirm", good, PAY, w.f);
   ok(r.res.status === 200 && r.data.orderId === "wix-order-9" && !w.calls.some((c) => c.u.endsWith("/create-order")) && w.calls.some((c) => c.u.includes("/orders/wix-order-9/add-payment")),

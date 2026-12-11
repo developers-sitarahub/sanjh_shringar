@@ -782,6 +782,7 @@
   function confirmPayment(resp, tries) {
     return postJson("/api/pay/confirm", resp).then(function (j) {
       if (j.httpStatus === 200 && j.orderId) return j;
+      if (j.code === "DUPLICATE_PAYMENT" && j.orderId) return j;   // bag already paid: show that order (this payment gets refunded)
       // Recording can race Razorpay's own notice to the server; a short wait usually settles it
       if (j.httpStatus >= 500 && tries > 1) return new Promise(function (r) { setTimeout(r, 2500); }).then(function () { return confirmPayment(resp, tries - 1); });
       throw new Error(j.error || "We couldn't confirm your payment. Please contact us before paying again.");
@@ -795,6 +796,10 @@
     return postJson("/api/pay/start", { checkoutId: checkoutId }).then(function (s) {
       // Server not set up (or an older server without this route): Wix checkout
       if (s.httpStatus === 404 || s.httpStatus === 405 || s.code === "NOT_READY" || s.code === "NEED_ADDRESS") return false;
+      if (s.code === "ALREADY_ORDERED" && s.orderId) {   // already paid for: show its receipt rather than take a second payment
+        location.href = "/order?orderId=" + encodeURIComponent(s.orderId);
+        return true;
+      }
       if (s.httpStatus !== 200 || !s.orderId) throw new Error(s.error || "Payment couldn't start. Please try again.");
       return loadRazorpay().then(function () {
         return new Promise(function (resolve, reject) {

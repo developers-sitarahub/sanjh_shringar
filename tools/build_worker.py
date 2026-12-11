@@ -225,6 +225,8 @@ async function payStart(request, env, f) {
     const ck = await loadCheckout(f, keys, id).catch((e) => { e.step = "wix-checkout"; throw e; });
     if (ck.completed) return reply(409, { error: "This bag has already been ordered.", code: "ALREADY_ORDERED" });
     if (!(ck.lineItems || []).length) return reply(400, { error: "Your bag is empty." });
+    const already = await findOrderId(f, keys, id).catch((e) => { console.error("pay/start: order search failed:", e && e.message); return ""; });
+    if (already) return reply(409, { error: "This bag has already been ordered and paid for. Your order is on its way.", code: "ALREADY_ORDERED", orderId: already });
     // Wix needs a billing address on paid orders; without one the customer finishes on Wix's checkout
     if (!(ck.billingInfo && ck.billingInfo.address && ck.billingInfo.address.addressLine)) return reply(409, { error: "Address missing.", code: "NEED_ADDRESS" });
     const amount = checkoutTotal(ck);
@@ -317,6 +319,15 @@ async function settlePayment(f, keys, rzpOrderId, paymentId) {
     .catch((e) => console.error("couldn't note the Wix order on Razorpay:", e && e.message));
   let orderId = notes.wixOrderId;
   if (!orderId) {
+    const existing = await findOrderId(f, keys, notes.checkoutId).catch((e) => { console.error("pay: order search failed:", e && e.message); return ""; });
+    if (existing) {
+      // Same bag paid twice (e.g. two tabs): keep the one order; this payment is left for the shop to refund
+      await saveNotes({ duplicateOf: existing });
+      console.error("pay: duplicate payment", paymentId, "for checkout", notes.checkoutId, "already ordered as", existing, "- refund it in Razorpay");
+      const dup = new Error("This bag was already paid for. This second payment (reference " + paymentId + ") will be refunded.");
+      dup.duplicate = true; dup.orderId = existing;
+      throw dup;
+    }
     orderId = await createWixOrder(f, keys, await loadCheckout(f, keys, notes.checkoutId), pay);
     if (!orderId) throw new Error("Wix gave no order id for checkout " + notes.checkoutId);
     await saveNotes({ wixOrderId: orderId });
@@ -341,6 +352,7 @@ async function payConfirm(request, env, f) {
     if (!done) return reply(400, { error: "This payment isn't for a bag on this site." });
     return reply(200, done);
   } catch (e) {
+    if (e && e.duplicate) return reply(409, { error: e.message, code: "DUPLICATE_PAYMENT", orderId: e.orderId, paymentId });
     console.error("pay/confirm failed:", paymentId, e && e.message);
     return reply(502, { error: "Your payment went through, but we couldn't finish recording your order. We'll confirm it shortly; your payment reference is " + paymentId + ".", paymentId,
       detail: String((e && e.message) || "").slice(0, 400) });
