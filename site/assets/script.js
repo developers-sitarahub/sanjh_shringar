@@ -1370,20 +1370,18 @@
     /* ---------- Search ---------- */
     var sInput = $("#search-input"), sResults = $("[data-search-results]");
     function runSearch(q) {
-      q = q.trim().toLowerCase();
-      if (!q) { sResults.innerHTML = '<p class="search__hint">Try "lehenga", "blue" or "modest".</p>'; return; }
-      var hits = P.filter(function (p) {
-        return (p.name + " " + (p.occasion || "") + " " + p.cols.join(" ") + " " + (p.catNames || []).join(" ") + " " + (p.desc || "")).toLowerCase().indexOf(q) > -1;
-      });
-      sResults.innerHTML = hits.length
-        ? '<p class="search__hint">' + hits.length + " result" + (hits.length > 1 ? "s" : "") + '</p><div class="search__grid">' + hits.slice(0, 8).map(function (p) {
-            return '<a class="search__hit" href="/product?p=' + encodeURIComponent(p.h) + '">' + (p.images[0] ? '<img src="' + esc(p.images[0]) + '" alt="" loading="lazy">' : "") + "<span>" + esc(p.name) + "</span><strong>" + inr(p.price) + "</strong></a>";
-          }).join("") + "</div>"
-        : '<p class="search__hint">No matches for "' + esc(q) + '". Message us and we\'ll help you find it.</p>';
+      var items = hsItems(q);
+      if (!items.length) { sResults.innerHTML = ""; return; }
+      sResults.innerHTML = '<ul class="hsearch__list hsearch__list--panel" role="listbox" aria-label="Search suggestions">' + suggestionsHTML(items.map(function (it) { return { group: it.group, all: it.all, label: it.label, meta: it.meta, href: it.href }; }), "s-opt-") + "</ul>";
     }
+    if (sInput) sInput.addEventListener("keydown", function (e) {
+      if (e.key !== "Enter") return;
+      e.preventDefault();
+      var items = hsItems(sInput.value), pick = items.filter(function (it) { return it.all || it.group === "Price"; })[0] || items[0];
+      if (pick) location.href = pick.href;
+    });
     if (sInput) {
       sInput.addEventListener("input", function () { runSearch(sInput.value); });
-      $$("[data-q]").forEach(function (b) { b.addEventListener("click", function () { sInput.value = b.getAttribute("data-q"); runSearch(sInput.value); sInput.focus(); }); });
       runSearch("");
       sInput.addEventListener("input", function () { var h = $("[data-hsearch]"); if (h) h.value = sInput.value; });
     }
@@ -1433,9 +1431,19 @@
       hits.slice(0, 6).forEach(function (p) {
         out.push({ group: "Products", label: p.name, meta: inr(p.price), img: p.images && p.images[0], href: "/product?p=" + encodeURIComponent(p.h) });
       });
-      out.push({ group: "", all: true, label: hits.length ? 'See all ' + hits.length + ' results for "' + raw.trim() + '"' : 'No matches for "' + raw.trim() + '" · see all pieces',
+      out.push({ group: "", all: true, label: hits.length ? (hits.length === 1 ? 'See 1 result for "' : 'See all ' + hits.length + ' results for "') + raw.trim() + '"' : 'No matches for "' + raw.trim() + '" · see all pieces',
         href: hits.length ? "/shop?q=" + encodeURIComponent(words || q) + (pr ? "&price=" + pr.min + "-" + pr.max : "") : "/shop" });
       return out;
+    }
+    function suggestionsHTML(list, idp) {
+      var last = null;
+      return list.map(function (it, i) {
+        var head = it.group && it.group !== last ? '<li class="hsearch__group" role="presentation">' + it.group + "</li>" : "";
+        last = it.group;
+        return head + '<li role="option" id="' + idp + i + '" class="hsearch__item' + (it.all ? " hsearch__item--all" : "") + '" aria-selected="false"><a href="' + esc(it.href) + '"' + (idp === "hs-opt-" ? ' tabindex="-1"' : "") + ">" +
+          (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : "") +
+          '<span class="hsearch__label">' + esc(it.label) + "</span>" + (it.meta ? '<span class="hsearch__meta">' + esc(it.meta) + "</span>" : "") + "</a></li>";
+      }).join("");
     }
     if (hs && hsBox) {
       var hsList = [], hsAt = -1;
@@ -1443,14 +1451,7 @@
       var hsRender = function () {
         hsList = hsItems(hs.value); hsAt = -1;
         if (!hsList.length) { hsClose(); return; }
-        var last = null;
-        hsBox.innerHTML = hsList.map(function (it, i) {
-          var head = it.group && it.group !== last ? '<li class="hsearch__group" role="presentation">' + it.group + "</li>" : "";
-          last = it.group;
-          return head + '<li role="option" id="hs-opt-' + i + '" class="hsearch__item' + (it.all ? " hsearch__item--all" : "") + '" aria-selected="false"><a href="' + esc(it.href) + '" tabindex="-1">' +
-            (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : "") +
-            '<span class="hsearch__label">' + esc(it.label) + "</span>" + (it.meta ? '<span class="hsearch__meta">' + esc(it.meta) + "</span>" : "") + "</a></li>";
-        }).join("");
+        hsBox.innerHTML = suggestionsHTML(hsList, "hs-opt-");
         hsBox.hidden = false; hs.setAttribute("aria-expanded", "true");
       };
       var hsMove = function (d) {

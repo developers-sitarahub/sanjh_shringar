@@ -180,17 +180,9 @@
       <form class="search__form" role="search" onsubmit="return false">
         <svg class="icon"><use href="#i-search"/></svg>
         <label for="search-input" class="sr-only">Search products</label>
-        <input id="search-input" type="search" placeholder="Search lehengas, sarees, colours…" autocomplete="off">
+        <input id="search-input" type="search" placeholder="Search products, categories, prices" autocomplete="off" enterkeyhint="search">
         <button type="button" class="icon-btn" data-close-search aria-label="Close search"><svg class="icon"><use href="#i-x"/></svg></button>
       </form>
-      <div class="search__chips" aria-label="Popular searches">
-        <span>Popular:</span>
-        <button type="button" data-q="bridal">Bridal</button>
-        <button type="button" data-q="maroon">Maroon</button>
-        <button type="button" data-q="corset">Corset</button>
-        <button type="button" data-q="saree">Saree</button>
-        <button type="button" data-q="blouse">Blouse</button>
-      </div>
       <div class="search__results" data-search-results aria-live="polite"></div>
     </div>
   </div>
