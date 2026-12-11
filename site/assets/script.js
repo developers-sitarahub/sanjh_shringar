@@ -1385,18 +1385,113 @@
       sInput.addEventListener("input", function () { runSearch(sInput.value); });
       $$("[data-q]").forEach(function (b) { b.addEventListener("click", function () { sInput.value = b.getAttribute("data-q"); runSearch(sInput.value); sInput.focus(); }); });
       runSearch("");
+      sInput.addEventListener("input", function () { var h = $("[data-hsearch]"); if (h) h.value = sInput.value; });
+    }
+
+    /* ---------- Header search bar (desktop / tablet landscape): suggestions as you type ----------
+       Groups: Categories, Price, Products, then "See all results". Arrow keys move, Enter opens, Esc closes. */
+    var hs = $("[data-hsearch]"), hsForm = $("[data-hsearch-form]"), hsBox = $("[data-hsearch-list]");
+    function searchText(p) { return (p.name + " " + (p.occasion || "") + " " + (p.cols || []).join(" ") + " " + (p.catNames || []).join(" ") + " " + (p.desc || "")).toLowerCase(); }
+    function matchesQuery(p, q) { return q.split(/\s+/).every(function (w) { return !w || searchText(p).indexOf(w) > -1; }); }
+    // "under 5000", "below 5k", "5000", "₹2,500", "3000-8000", "above 10k"
+    function priceFromQuery(q) {
+      var t = q.replace(/[₹,]|rs\.?|inr/gi, " ").toLowerCase();
+      var num = function (x) { var m = /^(\d+(?:\.\d+)?)\s*(k)?$/.exec(x.trim()); return m ? Math.round(+m[1] * (m[2] ? 1000 : 1)) : NaN; };
+      var m = /(\d+(?:\.\d+)?\s*k?)\s*(?:-|to)\s*(\d+(?:\.\d+)?\s*k?)/.exec(t);
+      if (m) { var lo = num(m[1]), hi = num(m[2]); if (hi > lo) return { min: lo, max: hi, rest: t.replace(m[0], " ").trim() }; }
+      m = /(above|over|more than|from|\bmin)\s*(\d+(?:\.\d+)?\s*k?)/.exec(t);
+      if (m) return { min: num(m[2]), max: 999999, rest: t.replace(m[0], " ").trim() };
+      m = /(?:(under|below|less than|upto|up to|within|max)\s*)?(\d+(?:\.\d+)?\s*k?)\b/.exec(t);
+      if (m && num(m[2]) >= 100) return { min: 0, max: num(m[2]), rest: t.replace(m[0], " ").trim() };
+      return null;
+    }
+    function priceLabel(r) { return r.min === 0 ? "Under " + inr(r.max) : r.max >= 999999 ? inr(r.min) + " & above" : inr(r.min) + " – " + inr(r.max); }
+    function allCategories() {
+      var list = dynCols.length ? dynCols.map(function (c) { return { key: c.key, label: (COLS[c.key] && (COLS[c.key].nav || COLS[c.key].title)) || c.name }; })
+        : Object.keys(COLS).filter(function (k) { return k !== "all" && k !== "under-3k"; }).map(function (k) { return { key: k, label: COLS[k].nav || COLS[k].title }; });
+      return list.filter(function (c) { return c.key && c.key !== "all" && c.key !== "under-3k" && c.key !== "wishlist"; });
+    }
+    function hsItems(raw) {
+      var q = raw.trim().toLowerCase(), out = [];
+      if (!q) return out;
+      var pr = priceFromQuery(q), words = pr ? pr.rest : q;
+      allCategories().filter(function (c) { return words && (c.label.toLowerCase().indexOf(words) > -1 || c.key.replace(/-/g, " ").indexOf(words) > -1); }).slice(0, 4)
+        .forEach(function (c) {
+          var n = P.filter(function (p) { return (p.cols || []).indexOf(c.key) > -1; }).length;
+          out.push({ group: "Categories", label: c.label, meta: n ? n + (n > 1 ? " pieces" : " piece") : "", href: "/shop?c=" + encodeURIComponent(c.key) });
+        });
+      if (pr) {
+        var inRange = P.filter(function (p) { return p.price >= pr.min && p.price <= pr.max && (!words || matchesQuery(p, words)); });
+        out.push({ group: "Price", label: (words ? '"' + words + '" ' : "") + priceLabel(pr), meta: inRange.length + (inRange.length === 1 ? " piece" : " pieces"),
+          href: "/shop?price=" + pr.min + "-" + pr.max + (words ? "&q=" + encodeURIComponent(words) : "") });
+      } else if (/^(price|cheap|budget|afford)/.test(q)) {
+        [{ min: 0, max: 3000 }, { min: 3000, max: 10000 }, { min: 10000, max: 999999 }].forEach(function (r) {
+          out.push({ group: "Price", label: priceLabel(r), meta: "", href: "/shop?price=" + r.min + "-" + r.max });
+        });
+      }
+      var hits = P.filter(function (p) { return (!words || matchesQuery(p, words)) && (!pr || (p.price >= pr.min && p.price <= pr.max)); });
+      hits.slice(0, 6).forEach(function (p) {
+        out.push({ group: "Products", label: p.name, meta: inr(p.price), img: p.images && p.images[0], href: "/product?p=" + encodeURIComponent(p.h) });
+      });
+      out.push({ group: "", all: true, label: hits.length ? 'See all ' + hits.length + ' results for "' + raw.trim() + '"' : 'No matches for "' + raw.trim() + '" · see all pieces',
+        href: hits.length ? "/shop?q=" + encodeURIComponent(words || q) + (pr ? "&price=" + pr.min + "-" + pr.max : "") : "/shop" });
+      return out;
+    }
+    if (hs && hsBox) {
+      var hsList = [], hsAt = -1;
+      var hsClose = function () { hsBox.hidden = true; hs.setAttribute("aria-expanded", "false"); hs.removeAttribute("aria-activedescendant"); hsAt = -1; };
+      var hsRender = function () {
+        hsList = hsItems(hs.value); hsAt = -1;
+        if (!hsList.length) { hsClose(); return; }
+        var last = null;
+        hsBox.innerHTML = hsList.map(function (it, i) {
+          var head = it.group && it.group !== last ? '<li class="hsearch__group" role="presentation">' + it.group + "</li>" : "";
+          last = it.group;
+          return head + '<li role="option" id="hs-opt-' + i + '" class="hsearch__item' + (it.all ? " hsearch__item--all" : "") + '" aria-selected="false"><a href="' + esc(it.href) + '" tabindex="-1">' +
+            (it.img ? '<img src="' + esc(it.img) + '" alt="" loading="lazy">' : "") +
+            '<span class="hsearch__label">' + esc(it.label) + "</span>" + (it.meta ? '<span class="hsearch__meta">' + esc(it.meta) + "</span>" : "") + "</a></li>";
+        }).join("");
+        hsBox.hidden = false; hs.setAttribute("aria-expanded", "true");
+      };
+      var hsMove = function (d) {
+        if (hsBox.hidden || !hsList.length) return;
+        var n = hsList.length + 1;                      // -1 (back in the box) .. last item
+        hsAt = ((hsAt + 1 + d) % n + n) % n - 1;
+        $$(".hsearch__item", hsBox).forEach(function (li, i) { li.setAttribute("aria-selected", String(i === hsAt)); });
+        if (hsAt > -1) { hs.setAttribute("aria-activedescendant", "hs-opt-" + hsAt); var el = $("#hs-opt-" + hsAt); if (el && el.scrollIntoView) el.scrollIntoView({ block: "nearest" }); }
+      };
+      hs.addEventListener("input", hsRender);
+      hs.addEventListener("focus", function () { if (hs.value.trim()) hsRender(); });
+      hs.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowDown") { e.preventDefault(); if (hsBox.hidden) hsRender(); else hsMove(1); }
+        else if (e.key === "ArrowUp") { e.preventDefault(); hsMove(-1); }
+        else if (e.key === "Escape") { hsClose(); }
+      });
+      hsForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var q = hs.value.trim(); if (!q) return;
+        var pick = hsAt > -1 ? hsList[hsAt] : null;
+        if (!pick) { var items = hsItems(q); pick = items.filter(function (it) { return it.all || it.group === "Price"; })[0] || items[0]; }
+        if (pick) location.href = pick.href;
+      });
+      document.addEventListener("click", function (e) { if (!hsForm.contains(e.target)) hsClose(); });
+      hsForm.addEventListener("focusout", function (e) { if (!hsForm.contains(e.relatedTarget)) setTimeout(function () { if (!hsForm.contains(document.activeElement)) hsClose(); }, 120); });
+      if (params.get("q") && /^\/shop/.test(location.pathname)) hs.value = params.get("q");
     }
 
     /* ---------- Shop page ---------- */
     var shopGrid = $("[data-shop-grid]");
     var col = params.get("c") || "all";
-    var state = { sizes: [], price: col === "under-3k" ? "0-3000" : "all", sale: false, sort: "featured" };
+    var shopQ = (params.get("q") || "").trim().toLowerCase();
+    var urlPrice = /^\d+-\d+$/.test(params.get("price") || "") ? params.get("price") : "";
+    var state = { sizes: [], price: urlPrice || (col === "under-3k" ? "0-3000" : "all"), sale: false, sort: "featured" };
     function renderShop() {
       if (!shopGrid) return;
       var list = col === "wishlist" ? P.filter(function (p) { return wish.indexOf(p.h) > -1; })
         : (col === "under-3k" ? P : P.filter(function (p) { return inCol(p, col); }));
+      if (shopQ) list = list.filter(function (p) { return matchesQuery(p, shopQ); });
       if (state.sizes.length) list = list.filter(function (p) { return state.sizes.some(function (s) { return (p.sizes || []).indexOf(s) > -1 && (p.soldOut || []).indexOf(s) < 0; }); });
-      if (state.price !== "all") { var r = state.price.split("-"); list = list.filter(function (p) { return p.price >= +r[0] && (r[1] === "3000" ? p.price <= 3000 : p.price < +r[1]); }); }
+      if (state.price !== "all") { var r = state.price.split("-"); list = list.filter(function (p) { return p.price >= +r[0] && (r[0] === "0" || +r[1] >= 999999 ? p.price <= +r[1] : p.price < +r[1]); }); }
       if (state.sale) list = list.filter(function (p) { return p.was; });
       var s = state.sort;
       list = list.slice().sort(function (a, b) {
@@ -1407,7 +1502,7 @@
         return 0;
       });
       shopGrid.innerHTML = list.map(card).join("");
-      $("[data-shop-count]").textContent = list.length + (list.length === 1 ? " piece" : " pieces");
+      $("[data-shop-count]").textContent = list.length + (list.length === 1 ? " piece" : " pieces") + (shopQ ? ' for "' + params.get("q").trim() + '"' : "");
       $("[data-shop-empty]").hidden = list.length > 0;
       if (col === "under-3k") {
         var priceMetas = {
@@ -1443,6 +1538,14 @@
         return '<label class="chip"><input type="checkbox" name="fsize" value="' + esc(s) + '"><span>' + esc(s) + "</span></label>";
       }).join("");
       $$("input[name=fsize]").forEach(function (i) { i.addEventListener("change", function () { state.sizes = $$("input[name=fsize]:checked").map(function (x) { return x.value; }); renderShop(); }); });
+      if (urlPrice && !$("input[name=price][value='" + urlPrice + "']")) {
+        var pg = $("input[name=price]").closest("label").parentNode, rr = urlPrice.split("-").map(Number);
+        var lab = document.createElement("label"); lab.className = "check";
+        lab.innerHTML = '<input type="radio" name="price" value="' + urlPrice + '"> <span>' + esc(priceLabel({ min: rr[0], max: rr[1] })) + "</span>";
+        pg.appendChild(lab);
+      }
+      if (urlPrice) { var pick0 = $("input[name=price][value='" + urlPrice + "']"); if (pick0) pick0.checked = true; }
+      if (shopQ) setShopMeta({ title: 'Search: "' + params.get("q").trim() + '"' });
       $$("input[name=price]").forEach(function (i) { i.addEventListener("change", function () { state.price = i.value; renderShop(); }); });
       $("input[name=sale]").addEventListener("change", function (e) { state.sale = e.target.checked; renderShop(); });
       $("[data-shop-sort]").addEventListener("change", function (e) { state.sort = e.target.value; renderShop(); });

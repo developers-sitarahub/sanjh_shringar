@@ -6,14 +6,20 @@
   <div class="container header__bar">
     <div class="header__left">
       <button class="icon-btn menu-toggle" data-open-drawer aria-label="Open menu" aria-controls="drawer"><svg class="icon"><use href="#i-menu"/></svg></button>
-      <button class="icon-btn" data-open-search aria-label="Search products"><svg class="icon"><use href="#i-search"/></svg></button>
-      <a class="icon-btn hide-sm" href="https://wa.me/918329732924" aria-label="Chat with a stylist on WhatsApp"><svg class="icon"><use href="#i-chat"/></svg></a>
+      <button class="icon-btn header__search-btn" data-open-search aria-label="Search products"><svg class="icon"><use href="#i-search"/></svg></button>
     </div>
     <a href="/" class="logo" aria-label="Sanjh Shringar home">
       <img class="logo__img logo__img--dark" src="assets/logo.png" alt="Sanjh Shringar">
       <img class="logo__img logo__img--light" src="assets/logo-white.png" alt="" aria-hidden="true">
     </a>
     <div class="header__right">
+      <!-- Desktop / tablet landscape (1024px+): a search bar instead of the search icon; suggestions drop down as you type -->
+      <form class="hsearch" role="search" action="/shop" data-hsearch-form>
+        <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
+        <label for="hsearch-input" class="sr-only">Search products</label>
+        <input id="hsearch-input" type="search" name="q" placeholder="Search products, categories, prices…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hsearch-list" data-hsearch>
+        <ul class="hsearch__list" id="hsearch-list" role="listbox" aria-label="Search suggestions" data-hsearch-list hidden></ul>
+      </form>
       <a class="icon-btn acct-link" href="/account" data-acct-link aria-label="Login or sign up"><svg class="icon"><use href="#i-user"/></svg><span class="acct-link__dot" aria-hidden="true"></span></a>
       <a class="icon-btn" href="/shop?c=wishlist" aria-label="Wishlist"><svg class="icon"><use href="#i-heart"/></svg><span class="badge-count" data-wish-count hidden>0</span></a>
       <button class="icon-btn" data-open-cart aria-label="Open shopping bag" aria-controls="cart"><svg class="icon"><use href="#i-bag"/></svg><span class="badge-count" data-bag-count hidden>0</span></button>
