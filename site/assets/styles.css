@@ -1814,6 +1814,12 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
 .ship__saved-actions { display: flex; gap: 18px; }
 .ship__link { min-height: 40px; padding: 0; background: none; border: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--maroon); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .ship__link--danger { color: var(--danger); }
+.ship__add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 12px; padding: 0 16px; background: none; border: 1px dashed var(--maroon); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--maroon); cursor: pointer; transition: background-color .2s var(--ease); }
+.ship__add:hover { background: var(--cream, #FCEEF3); }
+.ship__add .icon { width: 16px; height: 16px; }
+.ship__fields[hidden], .ship__saved[hidden], .ship__add[hidden] { display: none; }
+.ship__use-saved { display: block; margin-bottom: 8px; }
+.ship__fields .ship__save { margin-top: 18px; }
 .ship__tel { display: flex; align-items: stretch; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--white); }
 .ship__tel:focus-within { outline: 2px solid var(--color-ring); outline-offset: 1px; border-color: transparent; }
 .ship__tel span { display: grid; place-items: center; padding: 0 12px; border-right: 1px solid var(--border); font-size: var(--fs-base); color: var(--muted); background: var(--cream, #FBF6F0); }
