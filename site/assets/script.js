@@ -1946,9 +1946,15 @@
           '<span class="reel__play" aria-hidden="true"></span></a></div>';
       }).join("");
       reelsGrid.hidden = !list.length;
-      // If a cover can't load, hide the broken image so the card stays clean
+      // If a cover can't load, try again twice (Instagram is sometimes slow to hand it over),
+      // then hide the broken image so the card stays clean
       $$("img", reelsGrid).forEach(function (img) {
-        img.addEventListener("error", function () { img.style.visibility = "hidden"; });
+        var tries = 0, base = img.getAttribute("src");
+        img.addEventListener("error", function () {
+          if (tries < 2) { tries++; setTimeout(function () { img.src = base + "?retry=" + tries; }, 1200 * tries); }
+          else img.style.visibility = "hidden";
+        });
+        img.addEventListener("load", function () { img.style.visibility = ""; });
       });
     });
   }

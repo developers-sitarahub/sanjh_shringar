@@ -63,15 +63,19 @@ const HEADERS = { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "
 // Instagram marks reel covers "same-origin only", so the homepage asks this route instead. It fetches
 // the current cover from Instagram on each request and passes it on; browsers cache it for a day.
 const REEL = /^\\/reel-cover\\/([A-Za-z0-9_-]{5,40})$/;
+// Instagram sometimes answers without the image (often on the first request), so it tries up to 3 times.
 async function reelCover(id, fetchImpl) {
-  try {
-    const res = await fetchImpl("https://www.instagram.com/p/" + id + "/media/?size=l", { redirect: "follow" });
-    const type = res.headers.get("content-type") || "";
-    if (!res.ok || !type.startsWith("image/")) throw new Error("no cover");
-    return new Response(res.body, { status: 200, headers: { "Content-Type": type, "Cache-Control": "public, max-age=86400" } });
-  } catch (e) {
-    return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      if (attempt) await new Promise((r) => setTimeout(r, 400 * attempt));
+      const res = await fetchImpl("https://www.instagram.com/p/" + id + "/media/?size=l", { redirect: "follow" });
+      const type = res.headers.get("content-type") || "";
+      if (res.ok && type.startsWith("image/")) {
+        return new Response(res.body, { status: 200, headers: { "Content-Type": type, "Cache-Control": "public, max-age=86400" } });
+      }
+    } catch (e) { /* try again */ }
   }
+  return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
 }
 
 /* "Log in with Google" with the shop's own Google app.
