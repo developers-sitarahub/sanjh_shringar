@@ -842,19 +842,20 @@
       var saved = acctMe ? memberDefault(acctMe) : load(ADDR_KEY, null), v = saved || (acctMe ? memberContact(acctMe) : {});
       // A complete saved address shows as a card only; the form opens with "Add new address" or "Edit".
       var useSaved = !!saved && ["firstName", "lastName", "line1", "city", "pin", "state"].every(function (k) { return saved[k]; }) &&
-        /^[1-9][0-9]{5}$/.test(saved.pin) && STATES.some(function (x) { return x[0] === saved.state; });
+        /^[1-9][0-9]{5}$/.test(saved.pin) && STATES.some(function (x) { return x[0] === saved.state; }) &&
+        /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(saved.email || "") && /^[6-9][0-9]{9}$/.test(saved.phone || "");
       var login = $("[data-co-login]"); if (login) login.hidden = !!acctMe;
       box.removeAttribute("aria-busy");
       box.innerHTML = '<form class="form ship co__form" id="ship-form" novalidate>' +
-        '<section class="co__sec" aria-labelledby="co-contact"><h2 class="co__h" id="co-contact"><span>1</span> Customer details</h2>' +
-          '<div class="form__grid">' + addrFields(["email", "phone"]).map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
-          '<p class="ship__note">We\'ll send your order confirmation and updates here.</p></section>' +
-        '<section class="co__sec" aria-labelledby="co-delivery"><h2 class="co__h" id="co-delivery"><span>2</span> Delivery details</h2>' +
+        '<section class="co__sec" aria-labelledby="co-delivery"><h2 class="co__h" id="co-delivery">Customer &amp; delivery details</h2>' +
           (useSaved ? (acctMe ? accountCard(saved) : savedCard(saved)) +
             '<button type="button" class="ship__add" data-ship-add><svg class="icon"><use href="#i-plus"/></svg> Add new address</button>' : "") +
           '<div class="ship__fields" data-ship-fields' + (useSaved ? " hidden" : "") + ">" +
           (useSaved ? '<button type="button" class="ship__link ship__use-saved" data-ship-use-saved>Use my saved address</button>' : "") +
-          '<div class="form__grid">' + addrFields(["firstName", "lastName", "line1", "line2", "city", "pin", "state"]).map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
+          '<div class="form__grid">' + ["firstName", "lastName", "email", "phone", "line1", "line2", "city", "pin", "state"].map(function (k) {
+            return fieldHTML(addrFields([k])[0], v, "ship-");
+          }).join("") + "</div>" +
+          '<p class="ship__note">Your order confirmation and updates go to this email and phone.</p>' +
           '<label class="check ship__save"><input type="checkbox" name="save" id="ship-save"' + (saved && !useSaved ? " checked" : "") + "> Save this as my default address</label></div>" +
           '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India · Free delivery</p></section>' +
         "</form>";
@@ -890,7 +891,7 @@
     function savedCard(a) {
       var st = STATES.filter(function (x) { return x[0] === a.state; })[0];
       var lines = [[a.firstName, a.lastName].join(" ").trim(), [a.line1, a.line2].filter(Boolean).join(", "),
-        [a.city, (st ? st[1] : "") + (a.pin ? " " + a.pin : "")].filter(Boolean).join(", "), a.phone ? "+91 " + a.phone : ""].filter(Boolean);
+        [a.city, (st ? st[1] : "") + (a.pin ? " " + a.pin : "")].filter(Boolean).join(", "), a.phone ? "+91 " + a.phone : "", a.email || ""].filter(Boolean);
       return '<div class="ship__saved" data-ship-saved><p class="ship__saved-h">Your saved address</p>' +
         "<address>" + lines.map(esc).join("<br>") + "</address>" +
         '<div class="ship__saved-actions"><button type="button" class="ship__link" data-ship-edit>Edit</button>' +
@@ -904,7 +905,7 @@
     // Signed in: the default address comes from the account; it's managed on /account#addresses.
     function accountCard(a) {
       return '<div class="ship__saved"><p class="ship__saved-h">Your default address</p>' +
-        "<address>" + [[a.firstName, a.lastName].join(" ").trim()].concat(addrLines(a), a.phone ? ["+91 " + a.phone] : []).filter(Boolean).map(esc).join("<br>") + "</address>" +
+        "<address>" + [[a.firstName, a.lastName].join(" ").trim()].concat(addrLines(a), a.phone ? ["+91 " + a.phone] : [], a.email ? [a.email] : []).filter(Boolean).map(esc).join("<br>") + "</address>" +
         '<div class="ship__saved-actions"><a class="ship__link" href="/account#addresses">Manage addresses</a></div>' +
         "</div>";
     }
@@ -931,7 +932,10 @@
       var fields = $("[data-ship-fields]"), card = $(".ship__saved"), add = $("[data-ship-add]");
       if (!fields) return;
       var fresh = t.hasAttribute("data-ship-add");
-      if (fresh) $$("input:not([type=checkbox]), select", fields).forEach(function (el) { el.value = ""; el.setAttribute("aria-invalid", "false"); });
+      if (fresh) $$("input:not([type=checkbox]), select", fields).forEach(function (el) {
+        if (el.name === "email" || el.name === "phone") return;
+        el.value = ""; el.setAttribute("aria-invalid", "false");
+      });
       fields.hidden = false;
       if (card) card.hidden = true;
       if (add) add.hidden = true;
