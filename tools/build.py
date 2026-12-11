@@ -79,7 +79,7 @@ def build() -> None:
             top = part("header-checkout.html") + header[header.index("<!-- Mobile menu drawer -->"):]
             bottom = "</main>\n" + part("footer-checkout.html") + footer[footer.index('<div class="toast"'):]
         html_out = head_for(head, page.stem, meta) + "\n" + sprite + top + '\n<main id="main">\n' + body + bottom
-        (OUT / page.name).write_text(html_out, encoding="utf-8")
+        (OUT / page.name).write_text(html_out.replace("\r\n", "\n"), encoding="utf-8", newline="\n")
         print("built", page.name)
 
 
