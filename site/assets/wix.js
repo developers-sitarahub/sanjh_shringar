@@ -771,6 +771,14 @@
         return r.json().catch(function () { return {}; }).then(function (j) { j = j || {}; j.httpStatus = r.status; return j; });
       });
   }
+  var PAID_KEY = "ss-rzp-paid";   // Razorpay's success reply, handed from the checkout page to the receipt page
+  function paidReply(paymentId) {
+    try {
+      var r = JSON.parse(localStorage.getItem(PAID_KEY) || "null");
+      return r && r.razorpay_payment_id === paymentId ? r : null;
+    } catch (e) { return null; }
+  }
+  function forgetPaidReply() { try { localStorage.removeItem(PAID_KEY); } catch (e) { /* unavailable */ } }
   function confirmPayment(resp, tries) {
     return postJson("/api/pay/confirm", resp).then(function (j) {
       if (j.httpStatus === 200 && j.orderId) return j;
@@ -800,13 +808,11 @@
               if (!paid) { var e = new Error("Payment cancelled. Your bag is saved."); e.cancelled = true; reject(e); }
             } },
             handler: function (resp) {
+              // Paid: go straight to the receipt page, which records the order with the server and shows the bill
               paid = true;
-              step("Confirming your payment…");
-              confirmPayment(resp, 3).then(function (j) {
-                try { localStorage.setItem("ss-last-order", JSON.stringify(j.orderId)); } catch (e) { /* private mode */ }
-                location.href = "/order?orderId=" + encodeURIComponent(j.orderId) + "&paid=razorpay";
-                resolve(true);
-              }, reject);
+              try { localStorage.setItem(PAID_KEY, JSON.stringify(resp)); } catch (e) { /* private mode: the webhook still records it */ }
+              location.href = "/order?paid=razorpay&pay=" + encodeURIComponent(resp.razorpay_payment_id);
+              resolve(true);
             }
           });
           rzp.on("payment.failed", function () { /* Razorpay shows the reason and lets the customer retry */ });
@@ -1069,6 +1075,6 @@
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
-    collections: collections, applyCoupon: applyCoupon, removeCoupon: removeCoupon, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
+    collections: collections, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

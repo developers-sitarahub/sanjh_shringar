@@ -840,6 +840,9 @@
       var box = $("[data-co-form]"), actions = $("[data-co-actions]");
       if (!box) return;
       var saved = acctMe ? memberDefault(acctMe) : load(ADDR_KEY, null), v = saved || (acctMe ? memberContact(acctMe) : {});
+      // A complete saved address shows as a card only; the form opens with "Add new address" or "Edit".
+      var useSaved = !!saved && ["firstName", "lastName", "line1", "city", "pin", "state"].every(function (k) { return saved[k]; }) &&
+        /^[1-9][0-9]{5}$/.test(saved.pin) && STATES.some(function (x) { return x[0] === saved.state; });
       var login = $("[data-co-login]"); if (login) login.hidden = !!acctMe;
       box.removeAttribute("aria-busy");
       box.innerHTML = '<form class="form ship co__form" id="ship-form" novalidate>' +
@@ -847,10 +850,13 @@
           '<div class="form__grid">' + addrFields(["email", "phone"]).map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
           '<p class="ship__note">We\'ll send your order confirmation and updates here.</p></section>' +
         '<section class="co__sec" aria-labelledby="co-delivery"><h2 class="co__h" id="co-delivery"><span>2</span> Delivery details</h2>' +
-          (saved ? (acctMe ? accountCard(saved) : savedCard(saved)) : "") +
+          (useSaved ? (acctMe ? accountCard(saved) : savedCard(saved)) +
+            '<button type="button" class="ship__add" data-ship-add><svg class="icon"><use href="#i-plus"/></svg> Add new address</button>' : "") +
+          '<div class="ship__fields" data-ship-fields' + (useSaved ? " hidden" : "") + ">" +
+          (useSaved ? '<button type="button" class="ship__link ship__use-saved" data-ship-use-saved>Use my saved address</button>' : "") +
           '<div class="form__grid">' + addrFields(["firstName", "lastName", "line1", "line2", "city", "pin", "state"]).map(function (f) { return fieldHTML(f, v, "ship-"); }).join("") + "</div>" +
-          '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India · Free delivery</p>' +
-          '<label class="check ship__save"><input type="checkbox" name="save" id="ship-save"' + (saved ? " checked" : "") + "> Save this as my default address</label></section>" +
+          '<label class="check ship__save"><input type="checkbox" name="save" id="ship-save"' + (saved && !useSaved ? " checked" : "") + "> Save this as my default address</label></div>" +
+          '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India · Free delivery</p></section>' +
         "</form>";
       actions.innerHTML =
         '<div class="co__total"><span>Total</span><strong data-ship-total>' + inr(cartState.subtotal) + "</strong></div>" +
@@ -889,7 +895,7 @@
         "<address>" + lines.map(esc).join("<br>") + "</address>" +
         '<div class="ship__saved-actions"><button type="button" class="ship__link" data-ship-edit>Edit</button>' +
         '<button type="button" class="ship__link ship__link--danger" data-ship-delete>Delete</button></div>' +
-        '<p class="ship__note">It\'s filled in below. Change anything and keep "Save this as my default address" ticked to update it.</p></div>';
+        "</div>";
     }
     function addrLines(a) {
       var st = STATES.filter(function (x) { return x[0] === a.state; })[0];
@@ -900,7 +906,7 @@
       return '<div class="ship__saved"><p class="ship__saved-h">Your default address</p>' +
         "<address>" + [[a.firstName, a.lastName].join(" ").trim()].concat(addrLines(a), a.phone ? ["+91 " + a.phone] : []).filter(Boolean).map(esc).join("<br>") + "</address>" +
         '<div class="ship__saved-actions"><a class="ship__link" href="/account#addresses">Manage addresses</a></div>' +
-        '<p class="ship__note">It\'s filled in below. Change anything and keep "Save this as my default address" ticked to update your account.</p></div>';
+        "</div>";
     }
     function deleteSavedAddress(btn) {
       if (!btn.hasAttribute("data-armed")) {
@@ -917,11 +923,21 @@
       showToast("Your saved address has been deleted");
     }
     document.addEventListener("click", function (e) {
-      var t = e.target.closest && e.target.closest("[data-ship-edit],[data-ship-delete]");
+      var t = e.target.closest && e.target.closest("[data-ship-edit],[data-ship-delete],[data-ship-add],[data-ship-use-saved]");
       if (!t) return;
       if (t.hasAttribute("data-ship-delete")) { deleteSavedAddress(t); return; }
-      var first = $("#ship-form input[name=email]");
-      if (first) { first.focus(); first.scrollIntoView({ block: "center", behavior: "smooth" }); }
+      if (t.hasAttribute("data-ship-use-saved")) { renderAddressStep(); return; }
+      // "Edit" opens the form filled in with the saved address; "Add new address" opens it empty.
+      var fields = $("[data-ship-fields]"), card = $(".ship__saved"), add = $("[data-ship-add]");
+      if (!fields) return;
+      var fresh = t.hasAttribute("data-ship-add");
+      if (fresh) $$("input:not([type=checkbox]), select", fields).forEach(function (el) { el.value = ""; el.setAttribute("aria-invalid", "false"); });
+      fields.hidden = false;
+      if (card) card.hidden = true;
+      if (add) add.hidden = true;
+      var keep = $("#ship-save"); if (keep) keep.checked = !fresh;
+      var first = $("input", fields);
+      if (first) { try { first.focus({ preventScroll: true }); } catch (err) { first.focus(); } first.scrollIntoView({ block: "center", behavior: "smooth" }); }
     });
     function addrError(input) {
       var val = input.value.trim(), n = input.name;
@@ -2052,6 +2068,21 @@
     /* ---------- Paid / pending / cancelled order: the bill ---------- */
     function showOrder() {
       var LAST = "ss-last-order";
+      // Just paid with Razorpay: record the order with the server (the bill skeleton shows meanwhile), then show the bill
+      var payId = params.get("paid") === "razorpay" && !params.get("orderId") ? params.get("pay") : "";
+      if (payId) {
+        var resp = W.paidReply && W.paidReply(payId);
+        var wait = resp ? W.confirmPayment(resp, 6) : Promise.reject(new Error(""));
+        wait.then(function (j) {
+          W.forgetPaidReply(); save(LAST, j.orderId);
+          params.set("orderId", j.orderId); params.delete("pay");
+          try { history.replaceState(null, "", "/order?orderId=" + encodeURIComponent(j.orderId) + "&paid=razorpay"); } catch (e) { /* old browser */ }
+          showOrder();
+        }, function (e) {
+          fail("Payment received", (e && e.message) || ("Your payment went through. We'll email your order confirmation shortly; your payment reference is " + payId + "."));
+        });
+        return;
+      }
       var id = params.get("orderId") || params.get("order") || load(LAST, "");
       if (!id) { fail("No order to show", "Once you complete a purchase, your bill will appear here."); return; }
       // Straight after a Razorpay payment Wix may take a moment to mark the order Paid: look again a few times

@@ -293,7 +293,7 @@ async function addRazorpayPayment(f, keys, orderId, pay) {
     await wixApi(f, keys, "POST", "/ecom/v1/payments/orders/" + encodeURIComponent(orderId) + "/add-payment", { payments: [{
       amount: { amount: (pay.amount / 100).toFixed(2) }, status: "APPROVED", refundDisabled: true,
       regularPaymentDetails: { offlinePayment: false, providerTransactionId: pay.id,
-        paymentMethodName: { buyerLanguageName: "Razorpay", userDefinedName: "Razorpay" + (pay.method ? " (" + pay.method + ")" : "") } }
+        paymentMethodName: { buyerLanguageName: "Razorpay", userDefinedName: { custom: "Razorpay" + (pay.method ? " (" + pay.method + ")" : "") } } }
     }] });
   } catch (e) {
     // Already recorded on an earlier try: Wix refuses a second payment with the same Razorpay id
@@ -342,7 +342,8 @@ async function payConfirm(request, env, f) {
     return reply(200, done);
   } catch (e) {
     console.error("pay/confirm failed:", paymentId, e && e.message);
-    return reply(502, { error: "Your payment went through, but we couldn't finish recording your order. We'll confirm it shortly; your payment reference is " + paymentId + ".", paymentId });
+    return reply(502, { error: "Your payment went through, but we couldn't finish recording your order. We'll confirm it shortly; your payment reference is " + paymentId + ".", paymentId,
+      detail: String((e && e.message) || "").slice(0, 400) });
   }
 }
 

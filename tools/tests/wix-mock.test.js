@@ -3,7 +3,7 @@ const fs = require("fs"), path = require("path");
 const calls = [];
 const recorded = [];
 const store = {};
-global.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } };
+global.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
 global.document = { createElement: () => { let t = ""; return { set innerHTML(v) { t = String(v).replace(/<[^>]+>/g, ""); }, get textContent() { return t; } }; } };
 global.location = { origin: "https://sanjh.wix-site-host.com", href: "" };
 global.window = { SS_WIX: { clientId: "test-client", categories: { bridal: ["Bridal"], "under-3k": ["Under 3k"] } } };
@@ -212,9 +212,15 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   location.href = "";
   await W.checkout(null, (m) => steps.push(m));
   assert(rzpOpts && rzpOpts.key === "rzp_test_k" && rzpOpts.order_id === "order_1" && rzpOpts.amount === 1466500 && rzpOpts.prefill.name === "Riya Sen", "Razorpay opens with the server's order, amount and pre-filled details");
-  assert(paySeen[0].body.checkoutId === "cart1" && paySeen[1].path === "/api/pay/confirm" && paySeen[1].body.razorpay_payment_id === "pay_1", "the bag's checkout is sent to start, and Razorpay's answer to confirm");
-  assert(location.href === "/order?orderId=o1&paid=razorpay" && JSON.parse(localStorage.getItem("ss-last-order")) === "o1", "after paying the customer lands on the bill, with no Wix checkout page");
-  assert(steps.join("|") === "Opening payment…|Confirming your payment…", "the button says what is happening");
+  assert(paySeen[0].body.checkoutId === "cart1" && paySeen.length === 1, "the bag's checkout is sent to start");
+  assert(location.href === "/order?paid=razorpay&pay=pay_1", "after paying the customer goes straight to the receipt page, with no Wix checkout page");
+  assert(steps.join("|") === "Opening payment…", "the checkout button never waits on 'Confirming'");
+  const handed = W.paidReply("pay_1");
+  assert(handed && handed.razorpay_order_id === "order_1" && !W.paidReply("pay_2"), "Razorpay's reply is handed to the receipt page for that payment only");
+  const conf = await W.confirmPayment(handed, 1);
+  assert(conf.orderId === "o1" && paySeen[1].path === "/api/pay/confirm" && paySeen[1].body.razorpay_payment_id === "pay_1", "the receipt page records the payment and gets the Wix order");
+  W.forgetPaidReply();
+  assert(!W.paidReply("pay_1"), "the handed-over reply is cleared once used");
   window.Razorpay = function (o) { this.on = () => {}; this.open = () => setTimeout(() => o.modal.ondismiss(), 0); };
   let cancelled = null; try { await W.checkout(); } catch (e) { cancelled = e; }
   assert(cancelled && cancelled.cancelled && /bag is saved/.test(cancelled.message), "closing the payment window keeps the bag and says so");

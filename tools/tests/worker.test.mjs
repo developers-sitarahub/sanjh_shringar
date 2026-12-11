@@ -329,6 +329,9 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   ok(r.res.status === 200 && r.data.orderId === "wix-order-1" && r.data.checkoutId === CK, "a verified payment creates the Wix order from the checkout");
   ok(addPay && addPay.u.includes("/orders/wix-order-1/") && addPay.body.payments[0].amount.amount === "13675.00" && addPay.body.payments[0].status === "APPROVED"
     && addPay.body.payments[0].regularPaymentDetails.providerTransactionId === "pay_1", "the Razorpay payment is added to the Wix order");
+  const pmName = addPay && addPay.body.payments[0].regularPaymentDetails.paymentMethodName;
+  ok(pmName && typeof pmName.userDefinedName === "object" && /^Razorpay/.test(pmName.userDefinedName.custom),
+    "the payment method name is sent in Wix's object format (a plain string is refused with 'Expected an object')");
   ok(w.st.notes.wixOrderId === "wix-order-1" && w.st.notes.wixPaid === "1", "the Wix order id is written back onto the Razorpay order");
   const n = w.calls.length;
   r = await post("/api/pay/confirm", good, PAY, w.f);
