@@ -2083,3 +2083,41 @@ body.account-page:has(.acct-app[hidden]) .acct { min-height: 100svh; display: gr
 }
 .co__sec .ship__save { justify-self: start; font-weight: 600; }
 .co__sec .ship__save input { width: 18px; flex: none; }
+
+/* Checkout page: footer stays at the bottom of the screen; softer, rounded controls */
+body.checkout-page { min-height: 100vh; min-height: 100svh; display: flex; flex-direction: column; }
+body.checkout-page > main { flex: 1 0 auto; }
+body.checkout-page .co-foot { margin-top: 48px; flex-shrink: 0; }
+.checkout-page .btn { border-radius: 10px; }
+.checkout-page .btn--primary, .checkout-page .btn--primary:hover { box-shadow: 0 6px 16px -10px rgba(42, 15, 31, .45); }
+.checkout-page .co__card, .checkout-page .osum--page { border-radius: 14px; }
+.checkout-page .ship__saved, .checkout-page .osum__promo, .checkout-page .ship__add { border-radius: 10px; }
+.checkout-page .ship .f input, .checkout-page .ship .f select, .checkout-page .ship__tel, .checkout-page .osum__form input,
+.checkout-page .osum__item img, .checkout-page .osum__item > span { border-radius: 8px; }
+.checkout-page .ship__tel span { border-radius: 8px 0 0 8px; }
+.checkout-page .ship .ship__tel input { border-radius: 0 8px 8px 0; }
+
+/* Checkout: two clean boxes, nothing boxed inside them */
+.co__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 6px 16px; }
+.co__head .co__login { font-size: var(--fs-sm); }
+.checkout-page .ship__saved { padding: 0 0 16px; background: none; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; gap: 6px; }
+.checkout-page .ship__saved address { font-size: var(--fs-base); line-height: 1.6; }
+.checkout-page .ship__add { justify-content: flex-start; width: auto; min-height: 40px; margin-top: 0; padding: 0; border: 0; border-radius: 0; background: none; justify-self: start; }
+.checkout-page .ship__add:hover { background: none; text-decoration: underline; text-underline-offset: 4px; }
+.checkout-page .osum__promo { padding: 0; border: 0; border-radius: 0; background: none; }
+.checkout-page .osum--page .osum__items { padding-bottom: 18px; }
+.checkout-page .osum__totals { padding-top: 16px; border-top: 1px solid var(--border); }
+/* "Have an account? Log in" gets its own row above the left box, so both boxes start level */
+.co__grid { grid-template-areas: "login" "main" "side" "actions"; }
+.co__grid > .co__login { grid-area: login; margin: 0; }
+.co__grid > .co__login[hidden] { display: none; }
+@media (min-width: 900px) {
+  .co__grid { grid-template-areas: "login ." "main side" "actions side"; row-gap: 12px; }
+  .co__grid > .co__login[hidden] { display: block; visibility: hidden; }   /* keep the row so the boxes stay level */
+  .co__actions { margin-top: 8px; }
+}
+/* Promo code: a proper field with Apply */
+.checkout-page .osum__form { gap: 10px; }
+.checkout-page .osum__form input { min-height: 48px; padding: 12px 14px; text-transform: none; letter-spacing: 0; background: var(--white); }
+.checkout-page .osum__form input::placeholder { color: var(--muted); }
+.checkout-page .osum__form .btn { min-height: 48px; padding-inline: 22px; }

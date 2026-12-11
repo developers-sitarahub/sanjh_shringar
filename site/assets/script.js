@@ -765,9 +765,8 @@
               return '<p class="osum__code"><svg class="icon"><use href="#i-check"/></svg><span><b>' + esc(c.code) + "</b> applied</span>" +
                 '<button type="button" class="ship__link" data-coupon-remove="' + esc(c.id) + '">Remove</button></p>';
             }).join("")
-          : '<button type="button" class="ship__link osum__open" data-coupon-open aria-expanded="false"><svg class="icon"><use href="#i-tag"/></svg> Enter a promo code</button>' +
-            '<div class="osum__form" data-coupon-form hidden><label class="sr-only" for="osum-code">Promo code</label>' +
-            '<input id="osum-code" data-coupon-input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Promo code">' +
+          : '<div class="osum__form" data-coupon-form><label class="sr-only" for="osum-code">Promo code</label>' +
+            '<input id="osum-code" data-coupon-input autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Enter a promo code">' +
             '<button type="button" class="btn btn--outline" data-coupon-apply>Apply</button></div>') +
         '<p class="osum__err" data-coupon-err role="alert"></p></div>' +
         '<dl class="osum__totals"><div><dt>Subtotal</dt><dd>' + inr(k.subtotal) + "</dd></div>" +
