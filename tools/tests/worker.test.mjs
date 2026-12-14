@@ -87,6 +87,20 @@ g = await gl({ accessToken: "t" }, KEY, good, []);
 const made = g.calls.find((c) => c.u.endsWith("/members/v1/members"));
 ok = g.res.status === 200 && made && JSON.parse(made.o.body).member.contact.firstName === "Asha";
 console.log((ok ? "ok  - " : "FAIL: ") + "google-login creates a member for a new customer"); if (!ok) failed++;
+{ // Wix refuses to make the member: the reply says which step failed
+  const f = async (u, o = {}) => {
+    const j = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { "Content-Type": "application/json" } });
+    if (u.startsWith("https://oauth2.googleapis.com/tokeninfo")) return j(good);
+    if (u.startsWith("https://openidconnect.googleapis.com")) return j({});
+    if (u.endsWith("/members/v1/members/query")) return j({ members: [] });
+    if (u.endsWith("/members/v1/members")) return j({ message: "permission denied" }, 403);
+    return j({}, 404);
+  };
+  const res = await worker.fetch(new Request("https://example.test/api/google-login", { method: "POST", body: JSON.stringify({ accessToken: "t" }) }), KEY, {}, f);
+  const d = await res.json();
+  ok = res.status === 502 && d.step === "create" && d.wixStatus === 403 && !JSON.stringify(d).includes("test-key");
+  console.log((ok ? "ok  - " : "FAIL: ") + "google-login says which step failed when Wix won't make the member"); if (!ok) failed++;
+}
 
 // ---------- SEO: per-product tags written from Wix Stores (Wix is stubbed) ----------
 const say = (cond, msg) => { console.log((cond ? "ok  - " : "FAIL: ") + msg); if (!cond) failed++; };

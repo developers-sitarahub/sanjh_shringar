@@ -124,6 +124,7 @@ async function googleLogin(request, env, fetchImpl) {
   }
   const email = String(info.email).toLowerCase();
 
+  let step = "find";  // which Wix step failed, so the page and the log can say
   try {
     // 2. Their name, for a new account
     let given = "", family = "";
@@ -137,6 +138,7 @@ async function googleLogin(request, env, fetchImpl) {
       { query: { filter: { loginEmail: email }, paging: { limit: 1 } } }, apiKey);
     let member = (found.members || [])[0];
     if (!member) {
+      step = "create";
       const contact = {};
       if (given) contact.firstName = given;
       if (family) contact.lastName = family;
@@ -146,14 +148,16 @@ async function googleLogin(request, env, fetchImpl) {
     if (member.status === "BLOCKED" || member.status === "OFFLINE") return reply(403, { error: "This account can't log in. Please contact us." });
 
     // 4. That member's login tokens
+    step = "token";
     const visitor = await wixJson(fetchImpl, "/oauth2/token", { clientId: WIX_CLIENT_ID, grantType: "anonymous" });
     const t = await wixJson(fetchImpl, "/oauth2/token",
       { grant_type: "authorized_client", scope: "offline_access", member_id: member.id }, visitor.access_token + "," + apiKey);
     if (!t.access_token) throw new Error("no member token");
     return reply(200, { access_token: t.access_token, refresh_token: t.refresh_token, expires_in: t.expires_in || 14400 });
   } catch (e) {
-    console.error("google-login failed:", e && e.message);
-    return reply(502, { error: "Login didn't complete. Please try again in a moment." });
+    console.error("google-login failed at " + step + ":", e && e.message);
+    // step + Wix's status show the owner which part failed (no secrets in it)
+    return reply(502, { error: "Login didn't complete. Please try again in a moment.", step, wixStatus: (e && e.status) || 0 });
   }
 }
 

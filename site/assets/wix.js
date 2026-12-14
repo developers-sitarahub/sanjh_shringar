@@ -1089,6 +1089,7 @@
           return res.json().catch(function () { return {}; }).then(function (d) {
             if (res.ok && d.access_token) return d;
             if (res.status === 404 || res.status === 405 || res.status === 503) return null; // no server step here
+            if (d.step) console.warn("[Sanjh Shringar] Google login stopped at '" + d.step + "' (Wix " + d.wixStatus + ")."); // owner can see why
             throw new Error(d.error || "Login didn't complete. Please try again in a moment.");
           });
         });
