@@ -1959,6 +1959,17 @@ body.account-page:has(.acct-app[hidden]) .acct { min-height: 100svh; display: gr
 .acct-social__ico { width: 22px; height: 22px; }
 .acct-gate__back { border: 0; background: none; padding: 4px 0 0; font: inherit; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; text-align: center; }
 .acct-gate__back:hover { color: var(--maroon); text-decoration: underline; }
+/* Email code screen */
+.acct-gate .acct-verify { gap: 14px; text-align: center; }
+.acct-verify__ico { justify-self: center; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--blush); color: var(--maroon); }
+.acct-verify__ico svg { width: 26px; height: 26px; }
+.acct-verify .acct-gate__lead { max-width: 34ch; margin-bottom: 4px; line-height: 1.5; }
+.acct-verify .acct-gate__lead strong { display: block; margin: 2px 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.acct-verify__field { display: block; }
+.acct-gate .acct-verify__code { display: block; width: 100%; max-width: 280px; margin-inline: auto; min-height: 60px; padding: 8px 0 8px .6em; border: 1px solid var(--border); border-radius: 12px; background: var(--ivory); font: inherit; font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .6em; text-align: center; color: var(--ink); }
+.acct-gate .acct-verify__code::placeholder { color: var(--border); letter-spacing: .6em; }
+.acct-gate .acct-verify__code:focus { outline: 0; border-color: var(--maroon); background: var(--white); box-shadow: 0 0 0 3px rgba(179, 22, 79, .14); }
+.acct-verify__help { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
 
 /* Signed in */
 .acct-app { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }

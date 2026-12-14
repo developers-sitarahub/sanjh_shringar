@@ -1177,9 +1177,16 @@
       .then(function (r) { box.reset(); return r; }, function (e) { box.reset(); throw e; })
       .then(handleIamState, iamError);
   }
+  // The emailed 6-digit code for a new account. On www.wixapis.com this lives under /_api (as in @wix/sdk's
+  // verification module); the path without /_api answers 404.
   function verifyEmailCode(stateToken, code) {
-    return req("/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: String(code || "").trim() } })
-      .then(handleIamState);
+    code = String(code || "").replace(/\D/g, "");
+    if (code.length !== 6) return Promise.reject(new Error("Please enter the 6-digit code from the email."));
+    return req("/_api/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: code } })
+      .then(handleIamState, function (e) {
+        if (e && IAM_ERRORS[e.code]) return iamError(e);
+        throw new Error("That code didn't work. Check it and try again. Codes last 15 minutes; if it has expired, go back and sign up again for a new one.");
+      });
   }
   // Wix emails a reset link; its page sets the new password, then returns to /account.
   function sendPasswordReset(email) {

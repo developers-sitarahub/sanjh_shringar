@@ -1150,7 +1150,15 @@
           goLogin(mode, back).catch(restore);
         });
       });
-      var verifyToken = "";
+      var verifyToken = "", lastEmail = "";
+      // Code box: digits only, and it sends itself once all 6 are in (typed or pasted)
+      var codeIn = $(".acct-verify__code", out);
+      if (codeIn) codeIn.addEventListener("input", function () {
+        var d = codeIn.value.replace(/\D/g, "").slice(0, 6);
+        if (codeIn.value !== d) codeIn.value = d;
+        var vf = codeIn.form, vb = vf && $("button[type=submit]", vf);
+        if (d.length === 6 && vb && !vb.disabled) vf.requestSubmit ? vf.requestSubmit() : vb.click();
+      });
       var capBox = null;
       function showAuthView(name) {
         gateError("");
@@ -1168,7 +1176,13 @@
       if (new URLSearchParams(location.search).has("signup")) showAuthView("signup");
       function finishDirectAuth(res) {
         if (res && res.handled) return;
-        if (res && res.verify) { verifyToken = res.stateToken; showAuthView("verify"); return; }
+        if (res && res.verify) {
+          verifyToken = res.stateToken; showAuthView("verify");
+          var vEmail = $("[data-acct-verify-email]", out), vCode = $(".acct-verify__code", out);
+          if (vEmail && lastEmail) vEmail.textContent = lastEmail;
+          if (vCode) { vCode.value = ""; vCode.focus(); }
+          return;
+        }
         return W.getMe().then(function (me) {
           acctMe = me; markAccount(me);
           if (!me) { gateError("Signed in, but couldn't load your profile. Please refresh."); return; }
@@ -1183,6 +1197,7 @@
         if (!f) return;
         f.addEventListener("submit", function (e) {
           e.preventDefault(); gateError("");
+          var em = f.querySelector("input[name=email]"); if (em && em.value) lastEmail = em.value.trim();
           var btn = $("button[type=submit]", f), orig = btn.textContent;
           btn.disabled = true; btn.textContent = "Please wait…";
           handler(new FormData(f)).then(finishDirectAuth).catch(function (err) {
