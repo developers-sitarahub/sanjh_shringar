@@ -1955,7 +1955,7 @@
         if (opts.some(function (o) { return !sel[o.id]; })) return null;
         return (p.variants || []).filter(function (v) { return opts.every(function (o) { return v.choiceIds[o.id] === sel[o.id]; }); })[0] || null;
       }
-      function onPick(r) {
+      function onPick(r, quiet) {
         var oid = r.name.slice(4);
         sel[oid] = r.value;
         var shown = $("[data-opt-value]", r.closest(".opt-group"));
@@ -1964,7 +1964,7 @@
         if (LIVE && isColour(optById[oid])) {
           setGallery(photosFor());
           // The address becomes this colour's page (…&colour=Emerald), so a copied or shared link opens it
-          try {
+          if (!quiet) try {
             var u = new URL(location.href), key = String(optById[oid].name || "").toLowerCase().replace(/[^a-z0-9]/g, "");
             ["colour", "color", key].forEach(function (k) { u.searchParams.delete(k); });
             u.searchParams.set(key || "colour", r.getAttribute("data-name"));
@@ -1990,6 +1990,17 @@
         var r = $$("[data-pdp-sizes] input[name='opt-" + o.id + "']").filter(function (x) { return same(x.getAttribute("data-name"), want); })[0];
         if (r && !r.disabled) { r.checked = true; onPick(r); }
       });
+      // With photos linked to colours in Wix, the page opens on one colour rather than every colour's photos:
+      // the colour of the main photo, else the first one in stock. The address stays the plain product page.
+      if (LIVE) opts.filter(function (o) { return isColour(o) && !sel[o.id] && o.choices.some(function (c) { return c.media && c.media.length; }); })
+        .forEach(function (o) {
+          var inputs = $$("[data-pdp-sizes] input[name='opt-" + o.id + "']").filter(function (x) { return !x.disabled; });
+          var byId = function (id) { return inputs.filter(function (x) { return x.value === id; })[0]; };
+          var main = o.choices.filter(function (c) { return c.media && c.media.indexOf(allImgs[0]) > -1 && byId(c.id); })[0];
+          var first = o.choices.filter(function (c) { return c.inStock && c.media && c.media.length && byId(c.id); })[0];
+          var r = byId((main || first || {}).id);
+          if (r) { r.checked = true; onPick(r, true); }
+        });
 
       function addPdp() {
         if (soldOutAll) return;
