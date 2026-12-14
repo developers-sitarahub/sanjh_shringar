@@ -1169,15 +1169,58 @@
       });
     });
   }
+  /* When Wix wants more than the invisible check (it answers -19971 again), it expects the visible
+     "I'm not a robot" tick box, made with Wix's public visible key (@wix/sdk captchaVisibleSiteKey). */
+  var RECAPTCHA_VISIBLE_KEY = "6Ld0J8IcAAAAANyrnxzrRlX1xrrdXsOmsepUYosy";
+  function visibleCaptchaToken() {
+    return loadRecaptcha().then(function () {
+      return new Promise(function (resolve, reject) {
+        var shade = document.createElement("div");
+        shade.className = "ss-captcha";
+        shade.setAttribute("role", "dialog");
+        shade.setAttribute("aria-modal", "true");
+        shade.setAttribute("aria-label", "Security check");
+        shade.style.cssText = "position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(43,16,28,.45)";
+        var box = document.createElement("div");
+        box.style.cssText = "background:#fff;border-radius:16px;padding:24px;max-width:360px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.18);font:inherit;color:#2b101c";
+        var title = document.createElement("p");
+        title.textContent = "One quick check, then your account is ready.";
+        title.style.cssText = "margin:0 0 16px;font-size:15px;line-height:1.4";
+        var spot = document.createElement("div");
+        spot.style.cssText = "display:inline-block;min-height:78px";
+        var cancel = document.createElement("button");
+        cancel.type = "button";
+        cancel.textContent = "Cancel";
+        cancel.style.cssText = "display:block;margin:16px auto 0;background:none;border:0;padding:8px 12px;color:#8a1c3c;text-decoration:underline;cursor:pointer;font:inherit;font-size:14px";
+        box.appendChild(title); box.appendChild(spot); box.appendChild(cancel); shade.appendChild(box);
+        document.body.appendChild(shade);
+        var done = function () { if (shade.parentNode) shade.parentNode.removeChild(shade); };
+        cancel.addEventListener("click", function () { done(); reject(new Error("Sign-up was cancelled. Press Sign Up to try again.")); });
+        try {
+          grecaptcha.render(spot, {
+            sitekey: RECAPTCHA_VISIBLE_KEY,
+            callback: function (t) { done(); resolve(t); },
+            "error-callback": function () { done(); reject(new Error("The security check couldn't load. Please try again.")); }
+          });
+        } catch (e) { done(); reject(new Error("The security check couldn't load. Please try again.")); }
+      });
+    });
+  }
   function registerWithEmail(opts) {
     opts = opts || {};
     var profile = {};
     if (opts.firstName) profile.firstName = String(opts.firstName).trim();
     if (opts.lastName) profile.lastName = String(opts.lastName).trim();
-    return captchaToken().then(function (token) {
+    var send = function (captcha) {
       return req("/iam/authentication/v2/register", { body: { loginId: { email: String(opts.email || "").trim() }, password: String(opts.password || ""),
-        profile: profile, captchaTokens: [{ InvisibleRecaptcha: token }] } });
-    }).then(handleIamState, iamError);
+        profile: profile, captchaTokens: [captcha] } });
+    };
+    return captchaToken().then(function (token) { return send({ InvisibleRecaptcha: token }); })
+      .catch(function (e) {
+        // The invisible check wasn't enough: ask for the tick box and send again
+        if (e && (e.code === "-19971" || e.code === "-19970")) return visibleCaptchaToken().then(function (token) { return send({ Recaptcha: token }); });
+        throw e;
+      }).then(handleIamState, iamError);
   }
   function verifyEmailCode(stateToken, code) {
     return req("/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: String(code || "").trim() } })
