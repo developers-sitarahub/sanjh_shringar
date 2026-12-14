@@ -99,6 +99,15 @@
       if (r.status === 204) return null;
       return r.json().catch(function () { return {}; }).then(function (j) {
         if (!r.ok) {
+          /* Logging in, signing up and the login hand-off don't need a member: if this browser still holds the
+             login of an account that was deleted or expired, Wix answers 401/403. Drop it and try once more
+             as a plain visitor. */
+          var held = loadTok();
+          if ((r.status === 401 || r.status === 403) && !opts.retried && held && held.member && /\/(redirect-session|iam)\//.test(path)) {
+            saveTok(null); mem = null; pending = null;
+            try { localStorage.removeItem(TOKEN_KEY); } catch (e) { /* unavailable */ }
+            return req(path, Object.assign({}, opts, { retried: true }));
+          }
           var err = new Error((j && j.message) || ("Wix request failed (" + r.status + ")"));
           err.status = r.status;
           err.code = j && j.details && j.details.applicationError && j.details.applicationError.code;
@@ -1192,7 +1201,12 @@
     code = String(code || "").replace(/\D/g, "");
     if (code.length !== 6) return Promise.reject(new Error("Please enter the 6-digit code from the email."));
     return req("/_api/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: code } })
-      .then(handleIamState, function (e) {
+      .then(function (r) {
+        return Promise.resolve().then(function () { return handleIamState(r); }).catch(function (e) {
+          console.warn("[Sanjh Shringar] Email confirmed, but logging in didn't finish:", e && e.message);
+          throw new Error("Your email is confirmed. Please log in with your email and password.");
+        });
+      }, function (e) {
         if (e && IAM_ERRORS[e.code]) return iamError(e);
         throw new Error("That code didn't work. Check it and try again. Codes last 15 minutes; if it has expired, go back and sign up again for a new one.");
       });

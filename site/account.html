@@ -289,13 +289,15 @@
 
         <!-- Email code for a new account (Wix asks for it: "Ask new members to confirm their email") -->
         <form class="acct-view acct-form acct-verify" data-acct-view="verify" data-acct-verify hidden novalidate>
-          <span class="acct-verify__ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg></span>
-          <h1 class="x-h2">Check your email</h1>
-          <p class="acct-gate__lead">We sent a 6-digit code to <strong data-acct-verify-email>your email</strong>Enter it below to confirm it's you.</p>
-          <label class="acct-verify__field"><span class="sr-only">6-digit code</span><input class="acct-verify__code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="••••••" required></label>
-          <button type="submit" class="btn btn--primary btn--block">Verify &amp; continue</button>
-          <p class="acct-verify__help">Didn't get it? Check your spam folder. The code works for 15 minutes.</p>
-          <button type="button" class="acct-gate__back" data-acct-switch="signup-email">← Use a different email</button>
+          <h1 class="x-h2">Enter the code</h1>
+          <p class="acct-gate__lead">Sent to <strong data-acct-verify-email>your email</strong></p>
+          <label class="otp" data-otp>
+            <span class="sr-only">6-digit code</span>
+            <input class="otp__input acct-verify__code" type="text" name="code" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required>
+            <span class="otp__slot" aria-hidden="true"></span><span class="otp__slot" aria-hidden="true"></span><span class="otp__slot" aria-hidden="true"></span><span class="otp__slot" aria-hidden="true"></span><span class="otp__slot" aria-hidden="true"></span><span class="otp__slot" aria-hidden="true"></span>
+          </label>
+          <button type="submit" class="btn btn--primary btn--block">Verify</button>
+          <p class="acct-verify__help">Not in your inbox? Check spam. · <button type="button" class="acct-gate__link" data-acct-switch="signup-email">Change email</button></p>
         </form>
 
       </div>

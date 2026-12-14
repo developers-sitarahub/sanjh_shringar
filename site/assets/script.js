@@ -1152,13 +1152,27 @@
       });
       var verifyToken = "", lastEmail = "";
       // Code box: digits only, and it sends itself once all 6 are in (typed or pasted)
-      var codeIn = $(".acct-verify__code", out);
-      if (codeIn) codeIn.addEventListener("input", function () {
-        var d = codeIn.value.replace(/\D/g, "").slice(0, 6);
-        if (codeIn.value !== d) codeIn.value = d;
-        var vf = codeIn.form, vb = vf && $("button[type=submit]", vf);
-        if (d.length === 6 && vb && !vb.disabled) vf.requestSubmit ? vf.requestSubmit() : vb.click();
-      });
+      var codeIn = $(".acct-verify__code", out), otp = $("[data-otp]", out);
+      function paintOtp() {
+        if (!codeIn || !otp) return;
+        var d = codeIn.value;
+        $$(".otp__slot", otp).forEach(function (s, i) {
+          s.textContent = d[i] || "";
+          s.classList.toggle("is-filled", !!d[i]);
+          s.classList.toggle("is-active", i === Math.min(d.length, 5));
+        });
+      }
+      if (codeIn) {
+        codeIn.addEventListener("input", function () {
+          var d = codeIn.value.replace(/\D/g, "").slice(0, 6);
+          if (codeIn.value !== d) codeIn.value = d;
+          paintOtp();
+          var vf = codeIn.form, vb = vf && $("button[type=submit]", vf);
+          if (d.length === 6 && vb && !vb.disabled) vf.requestSubmit ? vf.requestSubmit() : vb.click();
+        });
+        codeIn.addEventListener("focus", function () { otp.classList.add("is-focus"); paintOtp(); });
+        codeIn.addEventListener("blur", function () { otp.classList.remove("is-focus"); });
+      }
       var capBox = null;
       function showAuthView(name) {
         gateError("");
@@ -1180,7 +1194,7 @@
           verifyToken = res.stateToken; showAuthView("verify");
           var vEmail = $("[data-acct-verify-email]", out), vCode = $(".acct-verify__code", out);
           if (vEmail && lastEmail) vEmail.textContent = lastEmail;
-          if (vCode) { vCode.value = ""; vCode.focus(); }
+          if (vCode) { vCode.value = ""; paintOtp(); vCode.focus(); }
           return;
         }
         return W.getMe().then(function (me) {

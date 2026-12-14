@@ -1959,17 +1959,21 @@ body.account-page:has(.acct-app[hidden]) .acct { min-height: 100svh; display: gr
 .acct-social__ico { width: 22px; height: 22px; }
 .acct-gate__back { border: 0; background: none; padding: 4px 0 0; font: inherit; font-size: var(--fs-xs); color: var(--muted); cursor: pointer; text-align: center; }
 .acct-gate__back:hover { color: var(--maroon); text-decoration: underline; }
-/* Email code screen */
-.acct-gate .acct-verify { gap: 14px; text-align: center; }
-.acct-verify__ico { justify-self: center; width: 56px; height: 56px; display: grid; place-items: center; border-radius: 50%; background: var(--blush); color: var(--maroon); }
-.acct-verify__ico svg { width: 26px; height: 26px; }
-.acct-verify .acct-gate__lead { max-width: 34ch; margin-bottom: 4px; line-height: 1.5; }
-.acct-verify .acct-gate__lead strong { display: block; margin: 2px 0; color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
-.acct-verify__field { display: block; }
-.acct-gate .acct-verify__code { display: block; width: 100%; max-width: 280px; margin-inline: auto; min-height: 60px; padding: 8px 0 8px .6em; border: 1px solid var(--border); border-radius: 12px; background: var(--ivory); font: inherit; font-size: 1.75rem; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: .6em; text-align: center; color: var(--ink); }
-.acct-gate .acct-verify__code::placeholder { color: var(--border); letter-spacing: .6em; }
-.acct-gate .acct-verify__code:focus { outline: 0; border-color: var(--maroon); background: var(--white); box-shadow: 0 0 0 3px rgba(179, 22, 79, .14); }
+/* Email code screen: six dashes, the digits sit right on them */
+.acct-gate .acct-verify { gap: 18px; text-align: center; }
+.acct-verify .acct-gate__lead { max-width: none; margin: 0; }
+.acct-verify .acct-gate__lead strong { color: var(--ink); font-weight: 600; overflow-wrap: anywhere; }
+.otp { position: relative; display: flex; justify-content: center; gap: 12px; margin: 6px auto 0; cursor: text; }
+.otp__input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; font-size: 16px; color: transparent; caret-color: transparent; }
+.otp__slot { width: 38px; height: 52px; display: flex; align-items: flex-end; justify-content: center; padding-bottom: 8px; border-bottom: 2px solid var(--border); font-size: 1.9rem; font-weight: 600; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; transition: border-color .15s; }
+.otp__slot.is-filled { border-bottom-color: var(--ink); }
+.otp.is-focus .otp__slot.is-active { border-bottom-color: var(--maroon); }
+.otp.is-focus .otp__slot.is-active:empty::after { content: ""; width: 2px; height: 28px; background: var(--maroon); animation: otp-caret 1s steps(1) infinite; }
+@keyframes otp-caret { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .otp.is-focus .otp__slot.is-active:empty::after { animation: none; } }
+@media (max-width: 359px) { .otp { gap: 8px; } .otp__slot { width: 32px; } }
 .acct-verify__help { margin: 0; font-size: var(--fs-xs); color: var(--muted); }
+.acct-verify__help .acct-gate__link { font-size: inherit; }
 
 /* Signed in */
 .acct-app { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: clamp(20px, 3vw, 40px); align-items: start; }
