@@ -6,17 +6,16 @@ BODY: home
   HOMEPAGE
   Headings, buttons, links, section order and how many products each section shows are set here
   in the code. From Wix come only the product-related parts:
-   • the banner: Homepage Content rows "hero.image" (desktop; its Link = where a click goes;
-     its tickbox shows the words), "hero.mobile" (phones), "hero.title" and "hero.button"
+   • the banner: Homepage Content rows "hero.image" (one picture for every screen; its Link = where
+     a click goes; its tickbox shows the words), "hero.title" and "hero.button"
    • data-home-hero / data-home-list / data-category: products from those Wix Stores categories
    • the #SanjhShringarBride row and reviews: CMS "Brides"; reels: CMS "Reels"
    • data-price-of="slug": live price of that product
 -->
-<!-- ============ HERO BANNER (one image, shown whole; phones get their own image) ============ -->
+<!-- ============ HERO BANNER (one image for every screen, shown whole in its own shape) ============ -->
 <section class="x-banner text-off" data-home-hero="Homepage Hero" data-home-fallback="bridal" data-cms-section="hero">
   <a href="/shop?c=bridal" class="x-banner__link" data-cms-href="hero.image">
     <picture>
-      <source media="(max-width: 760px)" data-cms-srcset="hero.mobile">
       <img alt="" fetchpriority="high" data-hero-img data-cms-img="hero.image" data-whole hidden>
     </picture>
   </a>

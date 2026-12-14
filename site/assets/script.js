@@ -258,13 +258,10 @@
   function bannerShape(el, r) {
     if (!el || !r || !r.d) return;
     el.style.setProperty("--banner-r", String(r.d));
-    el.style.setProperty("--banner-rm", String(r.m || r.d));
     el.classList.add("has-ratio");
   }
   try {
-    var bm0 = $(".x-banner");
-    if (bm0 && localStorage.getItem("ss.bannerMobile") === "1") bm0.classList.add("has-mobile");
-    bannerShape(bm0, JSON.parse(localStorage.getItem("ss.bannerRatio") || "null"));
+    bannerShape($(".x-banner"), JSON.parse(localStorage.getItem("ss.bannerRatio") || "null"));
   } catch (e) { /* private mode */ }
   if ($("[data-shop-grid]")) {
     $("[data-shop-grid]").innerHTML = skeletons(6);
@@ -303,11 +300,11 @@
       })
     : Promise.resolve(LOCAL);
 
-  /* Homepage Content (Wix CMS) holds only the banner: "hero.image" (desktop; its Link = where a
-     click goes; its "Show text & button on banner" tickbox), "hero.mobile" (phones), and the words
+  /* Homepage Content (Wix CMS) holds only the banner: "hero.image" (one picture for every screen; its
+     Link = where a click goes; its "Show text & button on banner" tickbox), and the words
      shown when that box is ticked: "hero.title" (headline) and "hero.button" (label + Link).
      All other wording, links, section order and product counts are set in the pages' code. */
-  var CMS_KEYS = ["hero.image", "hero.mobile", "hero.title", "hero.button"];
+  var CMS_KEYS = ["hero.image", "hero.title", "hero.button"];
   var contentP = W && W.loadContent
     ? W.loadContent((window.SS_WIX || {}).contentCollection).then(function (all) {
         var C = {};
@@ -400,12 +397,9 @@
     var bText = $(".x-banner [data-hero-text]");
     if (bText) {
       var banner = bText.closest(".x-banner"), heroRow = C["hero.image"] || {};
-      var hasMob = !!get("hero.mobile", "image");
-      banner.classList.toggle("has-mobile", hasMob);
-      try { localStorage.setItem("ss.bannerMobile", hasMob ? "1" : "0"); } catch (e) { /* private mode */ }
       // The frame takes the banner picture's own shape on every screen, so no part of it is cut off.
-      // Phones use hero.mobile's shape when there is one.
-      var shape = { d: +get("hero.image", "ratio") || 0, m: +get("hero.mobile", "ratio") || 0 };
+      try { localStorage.removeItem("ss.bannerMobile"); } catch (e) { /* private mode */ }
+      var shape = { d: +get("hero.image", "ratio") || 0 };
       if (!shape.d) { banner.classList.remove("has-ratio"); shape = null; }
       else bannerShape(banner, shape);
       try { localStorage.setItem("ss.bannerRatio", JSON.stringify(shape)); } catch (e) { /* private mode */ }
@@ -439,7 +433,6 @@
         if (hImg && !get("hero.image", "image") && hp.images[0]) {
           hImg.src = hp.images[0]; hImg.alt = hp.name; hImg.hidden = false; used[hp.images[0]] = 1;
           hero.classList.add("is-fallback");
-          if (get("hero.mobile", "image")) hero.classList.add("has-mobile");
           var hLink = $(".x-banner__link", hero); if (hLink && !get("hero.image", "link")) hLink.setAttribute("href", pdpUrl(hp));
         }
         var tagEl = $("[data-hero-link]", hero);
