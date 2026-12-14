@@ -1119,8 +1119,8 @@
     "-19976": "That password isn't right. Please try again or use \"Forgot password?\".",
     "-19995": "An account with this email already exists. Please log in instead.",
     "-19973": "Please reset your password using \"Forgot password?\".",
-    "-19971": "The security check didn't complete. Please try again.",
-    "-19970": "The security check didn't complete. Please try again."
+    "-19971": "Please tick \"I'm not a robot\" and try again.",
+    "-19970": "The security check expired. Please tick \"I'm not a robot\" again."
   };
   function iamError(e) {
     if (e && IAM_ERRORS[e.code]) { var friendly = new Error(IAM_ERRORS[e.code]); friendly.code = e.code; friendly.status = e.status; throw friendly; }
@@ -1131,96 +1131,51 @@
       .then(handleIamState, iamError);
   }
   /* Wix only accepts a new account with a Google reCAPTCHA token (error -19971 "Didn't receive Captcha token"
-     without one; logging in needs none). The key is Wix's public invisible-reCAPTCHA key, the same one Wix's
-     own @wix/sdk uses (OAuthStrategy captchaInvisibleSiteKey). Most people see nothing; Google shows a picture
-     check only when it is unsure. */
-  var RECAPTCHA_KEY = "6LdoPaUfAAAAAJphvHoUoOob7mx0KDlXyXlgrx5v";
-  var rcLoad = null, rcId = null, rcWait = null;
+     without one; logging in needs none). Live, Wix turned down the invisible check every time, so the sign-up
+     form carries the visible "I'm not a robot" tick box, made with Wix's public visible key (the one Wix's own
+     @wix/sdk uses, OAuthStrategy captchaVisibleSiteKey). */
+  var RECAPTCHA_VISIBLE_KEY = "6Ld0J8IcAAAAANyrnxzrRlX1xrrdXsOmsepUYosy";
+  var rcLoad = null;
   function loadRecaptcha() {
     if (window.grecaptcha && grecaptcha.render) return Promise.resolve();
     if (!rcLoad) rcLoad = new Promise(function (resolve, reject) {
       window.__ssRecaptchaReady = function () { resolve(); };
       var s = document.createElement("script");
       s.src = "https://www.google.com/recaptcha/api.js?onload=__ssRecaptchaReady&render=explicit"; s.async = true;
-      s.onerror = function () { rcLoad = null; reject(new Error("The security check couldn't load. Please check your connection and try again.")); };
+      s.onerror = function () { rcLoad = null; reject(new Error("The security check couldn't load. Please check your connection and refresh the page.")); };
       document.head.appendChild(s);
     });
     return rcLoad;
   }
-  function captchaToken() {
-    return loadRecaptcha().then(function () {
-      return new Promise(function (resolve, reject) {
-        var timer = setTimeout(function () { if (rcWait) { rcWait = null; reject(new Error("The security check wasn't finished. Please press Sign Up again.")); } }, 180000);
-        rcWait = {
-          resolve: function (t) { clearTimeout(timer); resolve(t); },
-          reject: function (e) { clearTimeout(timer); reject(e); }
-        };
-        if (rcId === null) {
-          var box = document.createElement("div");
-          box.className = "ss-recaptcha";
-          document.body.appendChild(box);
-          rcId = grecaptcha.render(box, {
-            sitekey: RECAPTCHA_KEY, size: "invisible", badge: "bottomleft",
-            callback: function (t) { var w = rcWait; rcWait = null; if (w) w.resolve(t); },
-            "error-callback": function () { var w = rcWait; rcWait = null; if (w) w.reject(new Error("The security check couldn't load. Please try again.")); }
-          });
-        } else grecaptcha.reset(rcId);
-        grecaptcha.execute(rcId);
+  // Draws the tick box into `el` (inside the sign-up form). token() is "" until it is ticked.
+  function captchaBox(el) {
+    var id = null, token = "";
+    var ready = loadRecaptcha().then(function () {
+      id = grecaptcha.render(el, {
+        sitekey: RECAPTCHA_VISIBLE_KEY,
+        callback: function (t) { token = t; },
+        "expired-callback": function () { token = ""; },
+        "error-callback": function () { token = ""; }
       });
     });
+    return {
+      ready: ready,
+      token: function () { return token; },
+      reset: function () { token = ""; if (id !== null) { try { grecaptcha.reset(id); } catch (e) { /* not drawn */ } } }
+    };
   }
-  /* When Wix wants more than the invisible check (it answers -19971 again), it expects the visible
-     "I'm not a robot" tick box, made with Wix's public visible key (@wix/sdk captchaVisibleSiteKey). */
-  var RECAPTCHA_VISIBLE_KEY = "6Ld0J8IcAAAAANyrnxzrRlX1xrrdXsOmsepUYosy";
-  function visibleCaptchaToken() {
-    return loadRecaptcha().then(function () {
-      return new Promise(function (resolve, reject) {
-        var shade = document.createElement("div");
-        shade.className = "ss-captcha";
-        shade.setAttribute("role", "dialog");
-        shade.setAttribute("aria-modal", "true");
-        shade.setAttribute("aria-label", "Security check");
-        shade.style.cssText = "position:fixed;inset:0;z-index:10000;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(43,16,28,.45)";
-        var box = document.createElement("div");
-        box.style.cssText = "background:#fff;border-radius:16px;padding:24px;max-width:360px;width:100%;text-align:center;box-shadow:0 12px 40px rgba(0,0,0,.18);font:inherit;color:#2b101c";
-        var title = document.createElement("p");
-        title.textContent = "One quick check, then your account is ready.";
-        title.style.cssText = "margin:0 0 16px;font-size:15px;line-height:1.4";
-        var spot = document.createElement("div");
-        spot.style.cssText = "display:inline-block;min-height:78px";
-        var cancel = document.createElement("button");
-        cancel.type = "button";
-        cancel.textContent = "Cancel";
-        cancel.style.cssText = "display:block;margin:16px auto 0;background:none;border:0;padding:8px 12px;color:#8a1c3c;text-decoration:underline;cursor:pointer;font:inherit;font-size:14px";
-        box.appendChild(title); box.appendChild(spot); box.appendChild(cancel); shade.appendChild(box);
-        document.body.appendChild(shade);
-        var done = function () { if (shade.parentNode) shade.parentNode.removeChild(shade); };
-        cancel.addEventListener("click", function () { done(); reject(new Error("Sign-up was cancelled. Press Sign Up to try again.")); });
-        try {
-          grecaptcha.render(spot, {
-            sitekey: RECAPTCHA_VISIBLE_KEY,
-            callback: function (t) { done(); resolve(t); },
-            "error-callback": function () { done(); reject(new Error("The security check couldn't load. Please try again.")); }
-          });
-        } catch (e) { done(); reject(new Error("The security check couldn't load. Please try again.")); }
-      });
-    });
-  }
+  // opts.captcha: the form's captchaBox (a token is used once, so the box is cleared after every try)
   function registerWithEmail(opts) {
     opts = opts || {};
+    var box = opts.captcha, token = box ? box.token() : "";
+    if (!token) return Promise.reject(new Error("Please tick \"I'm not a robot\" first."));
     var profile = {};
     if (opts.firstName) profile.firstName = String(opts.firstName).trim();
     if (opts.lastName) profile.lastName = String(opts.lastName).trim();
-    var send = function (captcha) {
-      return req("/iam/authentication/v2/register", { body: { loginId: { email: String(opts.email || "").trim() }, password: String(opts.password || ""),
-        profile: profile, captchaTokens: [captcha] } });
-    };
-    return captchaToken().then(function (token) { return send({ InvisibleRecaptcha: token }); })
-      .catch(function (e) {
-        // The invisible check wasn't enough: ask for the tick box and send again
-        if (e && (e.code === "-19971" || e.code === "-19970")) return visibleCaptchaToken().then(function (token) { return send({ Recaptcha: token }); });
-        throw e;
-      }).then(handleIamState, iamError);
+    return req("/iam/authentication/v2/register", { body: { loginId: { email: String(opts.email || "").trim() }, password: String(opts.password || ""),
+      profile: profile, captchaTokens: [{ Recaptcha: token }] } })
+      .then(function (r) { box.reset(); return r; }, function (e) { box.reset(); throw e; })
+      .then(handleIamState, iamError);
   }
   function verifyEmailCode(stateToken, code) {
     return req("/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: String(code || "").trim() } })
@@ -1292,7 +1247,7 @@
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
-    isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
+    isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, captchaBox: captchaBox, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, checkoutFor: checkoutFor, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();

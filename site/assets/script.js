@@ -1151,9 +1151,16 @@
         });
       });
       var verifyToken = "";
+      var capBox = null;
       function showAuthView(name) {
         gateError("");
         $$("[data-acct-view]", out).forEach(function (v) { v.hidden = v.getAttribute("data-acct-view") !== name; });
+        // The "I'm not a robot" box is drawn only when the email sign-up form opens
+        var capEl = name === "signup-email" && $("[data-acct-captcha]", out);
+        if (capEl && !capBox && W && W.captchaBox) {
+          capBox = W.captchaBox(capEl);
+          capBox.ready.catch(function (e) { capBox = null; gateError(e.message); });
+        }
       }
       $$("[data-acct-switch]", out).forEach(function (b) {
         b.addEventListener("click", function () { showAuthView(b.getAttribute("data-acct-switch")); });
@@ -1184,7 +1191,7 @@
         });
       }
       bindAuthForm("[data-acct-email-login]", function (d) { return W.loginWithEmail(d.get("email"), d.get("password")); });
-      bindAuthForm("[data-acct-signup]", function (d) { return W.registerWithEmail({ firstName: d.get("firstName"), lastName: d.get("lastName"), email: d.get("email"), password: d.get("password") }); });
+      bindAuthForm("[data-acct-signup]", function (d) { return W.registerWithEmail({ firstName: d.get("firstName"), lastName: d.get("lastName"), email: d.get("email"), password: d.get("password"), captcha: capBox }); });
       bindAuthForm("[data-acct-forgot]", function (d) {
         var email = String(d.get("email") || "").trim();
         return W.sendPasswordReset(email).then(function () {

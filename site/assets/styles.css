@@ -1940,6 +1940,8 @@ body.account-page:has(.acct-app[hidden]) .acct { min-height: 100svh; display: gr
 .acct-field { display: grid; gap: 5px; font-size: var(--fs-xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
 .acct-field input { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 4px; background: var(--ivory); font: inherit; font-size: var(--fs-sm); color: var(--ink); text-transform: none; letter-spacing: 0; font-weight: 400; }
 .acct-field input:focus { outline: 2px solid var(--maroon); outline-offset: 1px; background: var(--white); }
+.acct-captcha { display: flex; justify-content: center; min-height: 78px; }
+@media (max-width: 359px) { .acct-captcha > div { transform: scale(.88); transform-origin: center top; } }
 .acct-form .btn { border-radius: 4px; margin-top: 4px; }
 /* Login / sign-up card forms: Wix-style underline fields (the dashboard's boxed .acct-form must not apply here) */
 .acct-gate .acct-form { padding: 0; border: 0; border-radius: 0; background: none; gap: 18px; }
