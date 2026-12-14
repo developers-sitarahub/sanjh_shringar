@@ -51,24 +51,35 @@
     return pending;
   }
 
-  /* ---------- Recent-data cache ----------
-     Catalog, categories and CMS content are kept in this browser for 5 minutes, so moving between
-     pages doesn't wait on Wix again. Add ?fresh to any page address to skip it (to check an edit). */
-  var CACHE_MS = 5 * 60 * 1000;
+  /* ---------- Saved copy of the Wix data ----------
+     Catalog, categories and CMS content are kept in this browser, so a page opens straight away
+     from the saved copy. Each page also asks Wix again in the background and saves the answer,
+     so a change made in Wix shows on the next page or refresh. A copy older than a day isn't used
+     (the page waits for Wix). Add ?fresh to any page address to skip the copy (to check an edit). */
+  var MAX_AGE_MS = 24 * 60 * 60 * 1000;
   var NO_CACHE = /[?&]fresh\b/.test(location.search || "");
+  var fresh = {};   // keys already asked of Wix on this page
   function cached(key, load) {
     var k = "ss-cache:" + CLIENT_ID + ":" + key, hit = null;
+    function fetchAndSave() {
+      fresh[k] = load().then(function (v) {
+        // An empty catalogue usually means Wix didn't answer properly: don't keep it
+        if (!(key === "catalog" && !(v && v.length))) {
+          try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { /* storage full or blocked */ }
+        }
+        return v;
+      });
+      fresh[k].catch(function () { delete fresh[k]; });
+      return fresh[k];
+    }
     if (!NO_CACHE) {
       try { hit = JSON.parse(localStorage.getItem(k)); } catch (e) { hit = null; }
-      if (hit && hit.t > Date.now() - CACHE_MS && hit.v != null) return Promise.resolve(hit.v);
-    }
-    return load().then(function (v) {
-      // An empty catalogue usually means Wix didn't answer properly: don't keep it
-      if (!(key === "catalog" && !(v && v.length))) {
-        try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { /* storage full or blocked */ }
+      if (hit && hit.t > Date.now() - MAX_AGE_MS && hit.v != null) {
+        if (!fresh[k]) fetchAndSave().catch(function () { /* keep the saved copy */ });
+        return Promise.resolve(hit.v);
       }
-      return v;
-    });
+    }
+    return fresh[k] || fetchAndSave();
   }
 
   /* ---------- Request helper ---------- */
@@ -360,7 +371,9 @@
       options: options, variants: variants,
       sizes: sizeOpt ? sizeOpt.choices.map(function (c) { return c.name; }) : [],
       soldOut: sizeOpt ? sizeOpt.choices.filter(function (c) { return !c.inStock; }).map(function (c) { return c.name; }) : [],
-      inStock: variants.length ? variants.some(function (v) { return v.inStock; }) : !(raw.stock && (raw.stock.inStock === false || raw.stock.quantity === 0)),
+      // Sold out = nothing left to buy: no variant in stock, or every choice of an option (e.g. every size) sold out
+      inStock: (variants.length ? variants.some(function (v) { return v.inStock; }) : !(raw.stock && (raw.stock.inStock === false || raw.stock.quantity === 0)))
+        && !options.some(function (o) { return o.choices.length && o.choices.every(function (c) { return !c.inStock; }); }),
       swatch: "#6E1B2B", currency: raw.currency
     };
   }
@@ -386,7 +399,8 @@
           });
         });
       }).then(function (raws) {
-        var list = raws.map(function (r) { return toProduct(r, byId); });
+        // A product that is completely sold out isn't shown anywhere (shop, homepage, search, counts)
+        var list = raws.map(function (r) { return toProduct(r, byId); }).filter(function (p) { return p.inStock; });
         // Same order as "All Products" in the Wix dashboard
         return collectionOrder("all").then(function (ids) { return inOrder(list, ids); }, function () { return list; });
       });

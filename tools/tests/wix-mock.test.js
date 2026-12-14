@@ -28,6 +28,10 @@ const product = {
     { id: "v-m", choices: [{ optionChoiceIds: { optionId: "o1", choiceId: "m" } }], price: { actualPrice: { amount: "14665" } }, inventoryStatus: { inStock: true } } ] },
   ribbon: { name: "Sale" }
 };
+// Every size sold out: the product isn't shown anywhere
+const allGone = { id: "p2", slug: "all-gone", name: "All Gone Set", visible: true,
+  actualPriceRange: { minValue: { amount: "9000" } }, directCategoriesInfo: { categories: [{ id: "c1" }] },
+  options: [{ id: "o1", name: "Size", choicesSettings: { choices: [{ choiceId: "s", name: "S", inStock: false }, { choiceId: "m", name: "M", inStock: false }] } }] };
 global.fetch = async (url, opts = {}) => {
   const u = new URL(url); const body = opts.body ? JSON.parse(opts.body) : null;
   calls.push(`${opts.method || "GET"} ${u.pathname}`);
@@ -49,7 +53,7 @@ global.fetch = async (url, opts = {}) => {
     { id: "c5", name: "Haldi And Mehendi", slug: "haldi-and-mehendi", itemCounter: 1, visible: true, parentCategory: { index: 5 } },
     { id: "c6", name: "Sangeet", slug: "sangeet", itemCounter: 3, visible: true, parentCategory: { index: 2 } },
     { id: "c7", name: "Designer Blouses", slug: "designer-blouses", itemCounter: 0, visible: false, parentCategory: { index: 4 } }] });
-  if (u.pathname === "/stores/v3/products/search") return ok({ products: [product], pagingMetadata: { hasNext: false } });
+  if (u.pathname === "/stores/v3/products/search") return ok({ products: [product, allGone], pagingMetadata: { hasNext: false } });
   if (u.pathname === "/stores/v3/products/slug/enter-style") return ok({ product: Object.assign({}, product, { slug: "enter-style", infoSections: [],
     plainDescription: "<p>Soft florals for day weddings.</p><p><strong>Care</strong></p><p>Dry clean only.</p><p>Store folded.</p><h3>Shipping</h3><p>Ships in 3 weeks.</p><p><span style=\"font-weight: 700\">Group orders</span><br>Message us for 4+.</p>" }) });
   if (u.pathname.startsWith("/stores/v3/products/slug/")) return ok({ product });
@@ -143,7 +147,7 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(W.enabled, "connector enabled with clientId");
   const list = await W.loadCatalog();
   const p = list[0];
-  assert(list.length === 1 && p.h === "maroon-floral-lehenga", "catalog loads products with slug");
+  assert(list.length === 1 && p.h === "maroon-floral-lehenga", "catalog loads products with slug; a product with every size sold out is left out");
   assert(p.cols.join() === "bridal,haldi-and-mehendi", "a product in a category made in Wix is listed under that category's slug");
   const cols = await W.collections();
   assert(cols.map(c => c.key).join() === "bridal,haldi-and-mehendi",
