@@ -681,7 +681,7 @@
       add: function (p, sel, qty) { return W.addToCart(p.id, sel.variantId, qty); },
       qty: function (lineId, q) { return W.updateLine(lineId, q); },
       remove: function (lineId) { return W.removeLine(lineId); },
-      checkout: function (addr, onStep) { return W.checkout(addr, onStep); }
+      checkout: function (addr, onStep) { return W.checkout(addr, onStep, coId); }
     } : {
       view: function () {
         var lines = local.map(function (i) {
@@ -705,6 +705,13 @@
     };
 
     var cartState = { lines: [], count: 0, subtotal: 0 }, busy = false;
+    /* Pieces the customer has unticked in the bag (line ids). Everything is ticked unless unticked here;
+       only ticked pieces go to checkout. Kept on this device. */
+    var OFF_KEY = "ss_bag_off", bagOff = load(OFF_KEY, []);
+    function picked() { return cartState.lines.filter(function (l) { return bagOff.indexOf(l.lineId) < 0; }); }
+    function pickedIds() { var p = picked(); return p.length === cartState.lines.length ? null : p.map(function (l) { return l.lineId; }); }
+    function pickedTotal() { return picked().reduce(function (s, l) { return s + l.total; }, 0); }
+    var coId = "";   // the checkout the checkout page is paying for
     function setBusy(on) { busy = on; var b = $("[data-cart-body]"); if (b) b.classList.toggle("is-busy", on); }
 
     function renderCart(c) {
@@ -713,6 +720,10 @@
         setTimeout(function () { if (!c.lines.length) coMessage("Your bag is empty", "Add a piece you love, then come back to check out."); else refreshSummary(); }, 0);
       }
       cartState = c || cartState;
+      // forget ticks for pieces no longer in the bag
+      var live = cartState.lines.map(function (l) { return l.lineId; });
+      var keepOff = bagOff.filter(function (id) { return live.indexOf(id) > -1; });
+      if (keepOff.length !== bagOff.length) { bagOff = keepOff; save(OFF_KEY, bagOff); }
       var n = cartState.count, badge = $("[data-bag-count]");
       if (badge) { badge.textContent = n; badge.hidden = n === 0; }
       var body = $("[data-cart-body]"), foot = $("[data-cart-foot]");
@@ -725,21 +736,44 @@
         var lp = !l.slug && l.productId ? P.filter(function (x) { return x.id === l.productId; })[0] : null;
         var slug = l.slug || (lp && lp.h);
         var href = slug ? "/product?p=" + encodeURIComponent(slug) : "#";
-        return '<div class="cart__item"><a href="' + href + '">' + (l.image ? '<img src="' + esc(l.image) + '" alt="">' : "") + '</a><div class="cart__info">' +
+        var on = bagOff.indexOf(l.lineId) < 0;
+        return '<div class="cart__item' + (on ? "" : " is-off") + '"><div class="cart__pic"><a href="' + href + '">' + (l.image ? '<img src="' + esc(l.image) + '" alt="">' : "") + "</a>" +
+          '<button type="button" class="cart__pick" data-pick="' + esc(l.lineId) + '" role="checkbox" aria-checked="' + on + '" aria-label="Include ' + esc(l.name) + ' in checkout"><svg class="icon"><use href="#i-check"/></svg></button></div><div class="cart__info">' +
           '<a class="cart__name" href="' + href + '">' + esc(l.name) + "</a>" +
           (l.desc ? '<span class="cart__meta">' + esc(l.desc) + "</span>" : "") +
           '<div class="cart__row"><div class="qty qty--sm"><button data-cq="' + esc(l.lineId) + '" data-q="' + (l.qty - 1) + '" aria-label="Decrease"><svg class="icon"><use href="#i-minus"/></svg></button><span>' + l.qty + '</span><button data-cq="' + esc(l.lineId) + '" data-q="' + (l.qty + 1) + '" aria-label="Increase"><svg class="icon"><use href="#i-plus"/></svg></button></div>' +
           "<strong>" + inr(l.total) + "</strong></div>" +
           '<button class="cart__remove" data-cr="' + esc(l.lineId) + '"><svg class="icon"><use href="#i-trash"/></svg> Remove</button></div></div>';
       }).join("");
-      var waText = "Hi Sanjh Shringar, I'd like to order: " + cartState.lines.map(function (l) { return l.name + (l.desc ? " (" + l.desc + ")" : "") + " x" + l.qty; }).join(", ");
+      var sel = picked(), allOn = sel.length === cartState.lines.length;
+      var waText = "Hi Sanjh Shringar, I'd like to order: " + sel.map(function (l) { return l.name + (l.desc ? " (" + l.desc + ")" : "") + " x" + l.qty; }).join(", ");
+      // Checkout needs an account: signed out, the button goes to the login card, which comes back to this page.
+      var signedIn = LIVE && W.isMember && W.isMember();
       foot.innerHTML =
-        '<div class="cart__total"><span>Subtotal</span><strong>' + inr(cartState.subtotal) + "</strong></div>" +
+        '<div class="cart__total"><span>Subtotal' + (allOn ? "" : ' <small>(' + sel.length + " of " + cartState.lines.length + " selected)</small>") + "</span><strong>" + inr(pickedTotal()) + "</strong></div>" +
         '<p class="cart__note">' + (LIVE ? "Shipping and taxes are calculated at checkout." : "Taxes included.") + " Custom sizing is free and confirmed with your stylist after you order.</p>" +
-        (LIVE ? '<button class="btn btn--primary btn--block" data-checkout><svg class="icon"><use href="#i-shield"/></svg> Secure checkout</button>' : "") +
-        '<a class="btn ' + (LIVE ? "btn--outline" : "btn--wa") + ' btn--block" href="' + WA + "?text=" + encodeURIComponent(waText) + '"><svg class="icon"><use href="#i-chat"/></svg> Order on WhatsApp</a>';
+        (!sel.length ? '<button class="btn btn--primary btn--block" disabled>Select a piece to check out</button>'
+          : !LIVE ? '<a class="btn btn--wa btn--block" href="' + WA + "?text=" + encodeURIComponent(waText) + '"><svg class="icon"><use href="#i-chat"/></svg> Order on WhatsApp</a>'
+          : signedIn ? '<button class="btn btn--primary btn--block" data-checkout><svg class="icon"><use href="#i-shield"/></svg> Secure checkout</button>'
+          : '<a class="btn btn--primary btn--block" href="' + loginHref() + '"><svg class="icon"><use href="#i-lock"/></svg> Log in to checkout</a>' +
+            '<p class="cart__login-note">Log in or create an account to place your order. We\'ll bring you right back here.</p>');
+    }
+    // The login card's address for "come back to this page afterwards"
+    function loginHref(back) {
+      return "/account?back=" + encodeURIComponent(back || (location.pathname + location.search + "#bag"));
     }
     function refreshCart() { return Cart.view().then(renderCart).catch(function () { renderCart(); }); }
+    document.addEventListener("click", function (e) {
+      var t = e.target.closest && e.target.closest("[data-pick]");
+      if (!t) return;
+      e.preventDefault();
+      var id = t.getAttribute("data-pick"), at = bagOff.indexOf(id);
+      if (at > -1) bagOff.splice(at, 1); else bagOff.push(id);
+      save(OFF_KEY, bagOff);
+      renderCart();
+      var again = $('[data-pick="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]'); if (again) again.focus();
+      if (CO_PAGE && picked().length) refreshSummary();
+    });
 
     /* ---------- Delivery details step (before the Wix payment page) ----------
        The address goes onto the Wix checkout, so Wix opens with it filled in.
@@ -879,13 +913,13 @@
           '<p class="ship__country"><svg class="icon"><use href="#i-truck"/></svg> Delivering within India · Free delivery</p></section>' +
         "</form>";
       actions.innerHTML =
-        '<div class="co__total"><span>Total</span><strong data-ship-total>' + inr(cartState.subtotal) + "</strong></div>" +
+        '<div class="co__total"><span>Total</span><strong data-ship-total>' + inr(pickedTotal()) + "</strong></div>" +
         '<button class="btn btn--primary btn--block co__pay" type="submit" form="ship-form"><svg class="icon"><use href="#i-shield"/></svg> Continue to payment</button>' +
         '<p class="co__pay-note"><svg class="icon"><use href="#i-shield"/></svg> You\'ll pay securely with Razorpay: UPI, cards, net banking or wallets.</p>';
     }
     function refreshSummary() {
       if (!cartState.id) return Promise.resolve();
-      return W.getCheckout(cartState.id).then(renderSummary, function () {
+      return W.checkoutFor(pickedIds()).then(function (id) { coId = id; return W.getCheckout(id); }).then(renderSummary, function () {
         var box = $("[data-osum]");
         if (box) box.innerHTML = '<h2 class="co__h">Order summary</h2><p class="osum__wait">We couldn\'t load your order summary. Please refresh the page.</p>';
       });
@@ -897,10 +931,12 @@
     }
     function initCheckoutPage() {
       if (!LIVE) { coMessage("Checkout is unavailable", "Please order on WhatsApp and we'll confirm everything with you."); return; }
+      if (!(W.isMember && W.isMember())) { location.replace(loginHref("/secure-checkout")); return; }
       Promise.all([Cart.view(), meP]).then(function (r) {
         var c = r[0];
         if (!c || !c.lines || !c.lines.length) { coMessage("Your bag is empty", "Add a piece you love, then come back to check out."); return; }
         renderCart(c);
+        if (!picked().length) { bagOff = []; save(OFF_KEY, bagOff); renderCart(); }
         renderAddressStep();
         refreshSummary();
       }, function () { coMessage("Checkout is unavailable", "We couldn't open your bag. Please refresh, or order on WhatsApp."); });
@@ -1041,6 +1077,20 @@
     var acctMe = null;
     var meP = LIVE && W.isMember && W.isMember() ? W.getMe().catch(function (e) { console.warn("[Sanjh Shringar] Account unavailable:", e && e.message); return null; }) : Promise.resolve(null);
     function markAccount(me) {
+      var panel = $("[data-acct-menu-panel]");
+      if (panel) {
+        var back = encodeURIComponent(location.pathname + location.search);
+        var item = function (hash, icon, label) { return '<a class="acct-menu__item" href="/account#' + hash + '"><svg class="icon"><use href="#i-' + icon + '"/></svg>' + label + "</a>"; };
+        panel.innerHTML = me
+          ? '<p class="acct-menu__hi">Hello, ' + esc(me.firstName || me.name || (me.email || "").split("@")[0] || "there") + "</p>" +
+            (me.email ? '<p class="acct-menu__sub">' + esc(me.email) + "</p>" : "") +
+            '<nav class="acct-menu__list" aria-label="Account">' + item("overview", "user", "My account") + item("orders", "bag", "My orders") +
+            item("addresses", "pin", "Addresses") + item("wishlist", "heart", "Wishlist") + "</nav>" +
+            '<button type="button" class="acct-menu__item acct-menu__out" data-menu-logout><svg class="icon"><use href="#i-arrow"/></svg>Log out</button>'
+          : '<a class="acct-menu__item" href="/account?back=' + back + '">Log in</a>' +
+            '<a class="acct-menu__item" href="/account?signup=1&amp;back=' + back + '">Sign up</a>';
+        panel.classList.toggle("acct-menu__panel--out", !me);
+      }
       $$("[data-acct-link]").forEach(function (a) {
         a.classList.toggle("is-in", !!me);
         a.setAttribute("aria-label", me ? "My account" : "Login or sign up");
@@ -1048,6 +1098,23 @@
       });
     }
     meP.then(function (me) { acctMe = me; markAccount(me); });
+    // Clicking anything in the account menu closes it (it stays shut until the mouse leaves the icon)
+    var acctMenu = $("[data-acct-menu]");
+    if (acctMenu) {
+      acctMenu.addEventListener("click", function (e) {
+        if (!e.target.closest("[data-acct-menu-panel] a, [data-acct-menu-panel] button")) return;
+        acctMenu.classList.add("is-closed");
+        if (document.activeElement && acctMenu.contains(document.activeElement)) document.activeElement.blur();
+      });
+      acctMenu.addEventListener("mouseleave", function () { acctMenu.classList.remove("is-closed"); });
+      acctMenu.addEventListener("focusin", function (e) { if (e.target.matches("[data-acct-link]")) acctMenu.classList.remove("is-closed"); });
+    }
+    document.addEventListener("click", function (e) {
+      var b = e.target.closest && e.target.closest("[data-menu-logout]");
+      if (!b || !LIVE || !W.logout) return;
+      b.disabled = true; b.lastChild.textContent = "Logging out…";
+      W.logout(location.pathname.indexOf("/account") === 0 || location.pathname.indexOf("/secure-checkout") === 0 ? "/" : location.pathname + location.search);
+    });
     if (CO_PAGE) initCheckoutPage();
     document.addEventListener("ss:auth-changed", function () { if (!(W && W.isMember && W.isMember())) { acctMe = null; markAccount(null); } });
     function goLogin(mode, back) {
@@ -1091,12 +1158,15 @@
       $$("[data-acct-switch]", out).forEach(function (b) {
         b.addEventListener("click", function () { showAuthView(b.getAttribute("data-acct-switch")); });
       });
+      if (new URLSearchParams(location.search).has("signup")) showAuthView("signup");
       function finishDirectAuth(res) {
         if (res && res.handled) return;
         if (res && res.verify) { verifyToken = res.stateToken; showAuthView("verify"); return; }
         return W.getMe().then(function (me) {
           acctMe = me; markAccount(me);
           if (!me) { gateError("Signed in, but couldn't load your profile. Please refresh."); return; }
+          var back = new URLSearchParams(location.search).get("back") || "";
+          if (/^\/(?!\/)/.test(back) && back.indexOf("/account") !== 0) { location.replace(back); return; }
           view("in");
           route();
         });
@@ -1380,7 +1450,7 @@
       if (t.hasAttribute("data-wish")) { e.preventDefault(); toggleWish(t.getAttribute("data-wish")); return; }
       if (t.hasAttribute("data-quick")) { e.preventDefault(); quickAdd(t.getAttribute("data-quick")); return; }
       if (busy) return;
-      if (t.hasAttribute("data-checkout")) { location.href = "/secure-checkout"; return; }
+      if (t.hasAttribute("data-checkout")) { location.href = W.isMember && W.isMember() ? "/secure-checkout" : loginHref("/secure-checkout"); return; }
       setBusy(true);
       var op = t.hasAttribute("data-cr") ? Cart.remove(t.getAttribute("data-cr")) : Cart.qty(t.getAttribute("data-cq"), +t.getAttribute("data-q"));
       op.then(renderCart).catch(function () { showToast("Couldn't update your bag. Please try again."); })
@@ -1935,6 +2005,12 @@
     }
 
     refreshCart();
+    // Back from "Log in to checkout" (…#bag): open the bag over the page they were on
+    if (location.hash === "#bag") {
+      history.replaceState(history.state, "", location.pathname + location.search);
+      var openBag = $("[data-open-cart]");
+      if (openBag) setTimeout(function () { openBag.click(); }, 0);
+    }
     document.addEventListener("ss:cart-changed", refreshCart);
     // Back from Wix checkout: the browser may restore this page with "Opening secure checkout…" frozen
     window.addEventListener("pageshow", function (e) { if (e.persisted) refreshCart(); });
@@ -2099,6 +2175,7 @@
     if (!o.checkoutId && Date.now() - placed > 6 * 3600000) return;
     W.clearCart(o.checkoutId).then(function () {
       done.push(o.id); save(KEY, done.slice(-20));
+      save("ss_bag_off", []);
       document.dispatchEvent(new Event("ss:cart-changed"));
     }).catch(function () { /* the bag stays; nothing else depends on it */ });
   }

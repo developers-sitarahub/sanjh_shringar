@@ -1813,6 +1813,17 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
 .ship__saved-actions { display: flex; gap: 18px; }
 .ship__link { min-height: 40px; padding: 0; background: none; border: 0; font-size: var(--fs-sm); font-weight: 600; color: var(--maroon); text-decoration: underline; text-underline-offset: 4px; cursor: pointer; }
 .ship__link--danger { color: var(--danger); }
+.cart__pic { position: relative; align-self: start; }
+.cart__pic > a { display: block; }
+.cart__pick { position: absolute; top: 6px; left: 6px; display: grid; place-items: center; width: 24px; height: 24px; padding: 0; border: 1.5px solid var(--maroon); border-radius: 6px; background: var(--maroon); color: var(--white, #fff); cursor: pointer; transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+.cart__pick::before { content: ""; position: absolute; inset: -10px; }
+.cart__pick .icon { width: 15px; height: 15px; stroke-width: 3; }
+.cart__item.is-off .cart__pick { background: rgba(255, 255, 255, .92); border-color: var(--muted); }
+.cart__item.is-off .cart__pick .icon { opacity: 0; }
+.cart__item.is-off .cart__pic img { opacity: .45; filter: grayscale(.4); }
+.cart__item.is-off .cart__info > strong, .cart__item.is-off .cart__row strong { color: var(--muted); }
+.cart__total small { font-size: var(--fs-xs); font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+.cart__login-note { margin: 10px 0 0; font-size: var(--fs-xs); line-height: 1.5; color: var(--muted); text-align: center; }
 .ship__add { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; margin-top: 12px; padding: 0 16px; background: none; border: 1px dashed var(--maroon); border-radius: var(--radius-sm); font: inherit; font-size: var(--fs-sm); font-weight: 600; color: var(--maroon); cursor: pointer; transition: background-color .2s var(--ease); }
 .ship__add:hover { background: var(--cream, #FCEEF3); }
 .ship__add .icon { width: 16px; height: 16px; }
@@ -1864,6 +1875,33 @@ h1, h2, h3, h4, .x-display, .x-h2, .x-giant, .x-tile__label h2, .buy__title, .x-
    ========================================================================== */
 .acct-link__dot { position: absolute; top: 9px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: var(--success); border: 2px solid var(--white); display: none; }
 .acct-link.is-in .acct-link__dot { display: block; }
+/* Account menu: opens on hover / keyboard focus on devices with a mouse; touch taps go to /account */
+.acct-menu { position: relative; display: inline-flex; }
+.acct-menu__panel { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .acct-menu__panel {
+    display: block; position: absolute; top: 100%; right: -8px; z-index: 130; width: 260px; margin-top: 8px; padding: 18px 0 8px;
+    background: var(--ivory); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-md);
+    opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(6px);
+    transition: opacity var(--dur-fast) var(--ease), transform var(--dur-fast) var(--ease), visibility var(--dur-fast);
+  }
+  .acct-menu__panel::before { content: ""; position: absolute; left: 0; right: 0; top: -12px; height: 12px; }   /* keeps the hover alive across the gap */
+  .acct-menu:hover .acct-menu__panel, .acct-menu:focus-within .acct-menu__panel { opacity: 1; visibility: visible; pointer-events: auto; transform: none; }
+  /* closed after a choice is clicked, until the mouse leaves the icon */
+  .acct-menu.is-closed .acct-menu__panel { opacity: 0; visibility: hidden; pointer-events: none; transform: translateY(6px); }
+}
+.acct-menu__hi { margin: 0 18px; font-family: var(--font-display, inherit); font-size: var(--fs-lg, 1.15rem); color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acct-menu__sub { margin: 4px 18px 12px; font-size: var(--fs-xs); line-height: 1.45; color: var(--muted); overflow-wrap: anywhere; }
+.acct-menu__cta { width: auto; margin: 0 18px 8px; }
+.acct-menu__list { display: grid; padding: 6px 0; border-top: 1px solid var(--border); }
+.acct-menu__item { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 0 18px; background: none; border: 0; font: inherit; font-size: var(--fs-sm); color: var(--ink); text-align: left; cursor: pointer; transition: background var(--dur-fast) var(--ease), color var(--dur-fast) var(--ease); }
+.acct-menu__item .icon { width: 18px; height: 18px; color: var(--muted); }
+.acct-menu__item:hover, .acct-menu__item:focus-visible { background: var(--cream); color: var(--maroon); }
+.acct-menu__item:hover .icon { color: var(--maroon); }
+.acct-menu__out { border-top: 1px solid var(--border); }
+@media (hover: hover) and (pointer: fine) { .acct-menu__panel--out { width: 180px; padding: 6px 0; } }
+.acct-menu__panel--out .acct-menu__item { font-weight: 500; }
+.acct-menu__out .icon { transform: scaleX(-1); }
 .acct { background: linear-gradient(180deg, var(--blush), var(--ivory) 420px); padding: clamp(28px, 5vw, 64px) 0 clamp(56px, 8vw, 96px); min-height: 70vh; }
 .acct__loading { display: grid; justify-items: center; gap: 14px; padding: 80px 0; color: var(--muted); }
 .acct__loading[hidden] { display: none; }

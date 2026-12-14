@@ -20,7 +20,14 @@
         <input id="hsearch-input" type="search" name="q" placeholder="Search products, categories, prices…" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="hsearch-list" data-hsearch>
         <ul class="hsearch__list" id="hsearch-list" role="listbox" aria-label="Search suggestions" data-hsearch-list hidden></ul>
       </form>
-      <a class="icon-btn acct-link" href="/account" data-acct-link aria-label="Login or sign up"><svg class="icon"><use href="#i-user"/></svg><span class="acct-link__dot" aria-hidden="true"></span></a>
+      <!-- Account icon: on a computer, hovering opens a small menu (filled in by script.js markAccount) -->
+      <div class="acct-menu" data-acct-menu>
+        <a class="icon-btn acct-link" href="/account" data-acct-link aria-label="Login or sign up"><svg class="icon"><use href="#i-user"/></svg><span class="acct-link__dot" aria-hidden="true"></span></a>
+        <div class="acct-menu__panel acct-menu__panel--out" data-acct-menu-panel>
+          <a class="acct-menu__item" href="/account">Log in</a>
+          <a class="acct-menu__item" href="/account?signup=1">Sign up</a>
+        </div>
+      </div>
       <a class="icon-btn" href="/shop?c=wishlist" aria-label="Wishlist"><svg class="icon"><use href="#i-heart"/></svg><span class="badge-count" data-wish-count hidden>0</span></a>
       <button class="icon-btn" data-open-cart aria-label="Open shopping bag" aria-controls="cart"><svg class="icon"><use href="#i-bag"/></svg><span class="badge-count" data-bag-count hidden>0</span></button>
     </div>

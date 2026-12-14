@@ -623,8 +623,9 @@
     var sub = raw.subtotal ? money(raw.subtotal) : lines.reduce(function (s, l) { return s + l.total; }, 0);
     return { id: raw._id || raw.id, lines: lines, count: lines.reduce(function (s, l) { return s + l.qty; }, 0), subtotal: sub };
   }
+  var lastCartId = "";
   function getCart() {
-    return req(CART, { method: "GET" }).then(function (r) { return toCart(r && r.cart); })
+    return req(CART, { method: "GET" }).then(function (r) { var c = toCart(r && r.cart); if (c.id) lastCartId = c.id; return c; })
       .catch(function (e) { if (e.status === 404) return toCart(null); throw e; });
   }
   function addToCart(productId, variantId, qty) {
@@ -724,7 +725,11 @@
   function applyCoupon(checkoutId, code) {
     code = String(code || "").trim();
     if (!code) return Promise.reject(new Error("Enter a promo code."));
-    return req(CART + "/add-coupon", { body: { coupon: { code: code } } }).catch(function (e) {
+    var own = checkoutId && lastCartId && checkoutId !== lastCartId;
+    return (own
+      ? req("/ecom/v1/checkouts/" + encodeURIComponent(checkoutId), { method: "PATCH", body: { checkout: {}, couponCode: code } })
+      : req(CART + "/add-coupon", { body: { coupon: { code: code } } })).catch(function (e) {
+      if (e.code === "ERROR_COUPON_DOES_NOT_EXIST") e.code = "INVALID_COUPON_CODE";
       throw new Error(COUPON_ERRORS[e.code] || (e.status === 400 || e.status === 404 ? "This promo code can't be used on this bag." : "Couldn't apply the code. Please try again."));
     }).then(function () { return getCheckout(checkoutId); }).then(function (k) {
       if (!k.couponRefs.length) throw new Error("This promo code can't be used on this bag.");
@@ -732,7 +737,9 @@
     });
   }
   function removeCoupon(checkoutId, couponId) {
-    return req(CART + "/remove-coupon", { body: { couponId: couponId } }).then(function () { return getCheckout(checkoutId); });
+    var own = checkoutId && lastCartId && checkoutId !== lastCartId;
+    return (own ? req("/ecom/v1/checkouts/" + encodeURIComponent(checkoutId) + "/remove-coupon", { body: {} })
+      : req(CART + "/remove-coupon", { body: { couponId: couponId } })).then(function () { return getCheckout(checkoutId); });
   }
   // Record an unpaid, abandoned checkout in a Wix CMS collection ("Anyone" must be allowed to add).
   function recordCancellation(collectionId, data) {
@@ -752,8 +759,13 @@
   function clearCart(fromCheckoutId) {
     return getCart().then(function (cart) {
       if (!cart.lines.length) return cart;
-      if (fromCheckoutId && cart.id !== fromCheckoutId) return cart;
-      return req(CART + "/remove-line-items", { body: { lineItemIds: cart.lines.map(function (l) { return l.lineId; }) } })
+      var part = readPart(), ids = cart.lines.map(function (l) { return l.lineId; });
+      if (fromCheckoutId && part && part.id === fromCheckoutId) {
+        ids = ids.filter(function (id) { return part.lines.indexOf(id) > -1; });
+        writePart(null);
+        if (!ids.length) return cart;
+      } else if (fromCheckoutId && cart.id !== fromCheckoutId) return cart;
+      return req(CART + "/remove-line-items", { body: { lineItemIds: ids } })
         .then(function (r) { return toCart(r && r.cart); });
     });
   }
@@ -805,16 +817,49 @@
       .catch(function (e) { if (e.status !== 404) throw e; });
   }
 
-  function checkout(addr, onStep) {
+  /* ---------- Checking out only some pieces of the bag ----------
+     The whole bag pays through the bag's own checkout (same id as the bag). When the customer unticks
+     pieces, the ticked ones get a checkout of their own (live-checked: visitors may create one; the bag is
+     untouched). It's kept in localStorage and reused while the same pieces stay ticked; once paid, only those
+     pieces leave the bag (clearCart). */
+  var PART_KEY = "ss-part-checkout";
+  function readPart() { try { return JSON.parse(localStorage.getItem(PART_KEY) || "null"); } catch (e) { return null; } }
+  function writePart(p) { try { if (p) localStorage.setItem(PART_KEY, JSON.stringify(p)); else localStorage.removeItem(PART_KEY); } catch (e) { /* private mode */ } }
+  // Resolves with the checkout id for the ticked lines (lineIds; null = the whole bag).
+  function checkoutFor(lineIds) {
     return getCart().then(function (cart) {
       if (!cart.id || !cart.lines.length) throw new Error("Your bag is empty.");
+      var pick = lineIds ? cart.lines.filter(function (l) { return lineIds.indexOf(l.lineId) > -1; }) : cart.lines;
+      if (!pick.length) throw new Error("Tick at least one piece to check out.");
+      if (pick.length === cart.lines.length) return cart.id;
+      var sig = pick.map(function (l) { return l.lineId + "x" + l.qty; }).sort().join(","), part = readPart();
+      var reuse = part && part.sig === sig && part.cart === cart.id
+        ? getCheckout(part.id).then(function (k) { return k.completed ? "" : part.id; }, function () { return ""; })
+        : Promise.resolve("");
+      return reuse.then(function (id) {
+        if (id) return id;
+        var items = pick.filter(function (l) { return l.ref; }).map(function (l) { return { quantity: l.qty, catalogReference: l.ref }; });
+        return req("/ecom/v1/checkouts", { body: { lineItems: items, channelType: "WEB" } }).then(function (r) {
+          var k = r && r.checkout, kid = k && (k.id || k._id);
+          if (!kid) throw new Error("Checkout is not available right now.");
+          writePart({ id: kid, sig: sig, cart: cart.id, lines: pick.map(function (l) { return l.lineId; }) });
+          return kid;
+        });
+      });
+    });
+  }
+
+  function checkout(addr, onStep, checkoutId) {
+    return getCart().then(function (cart) {
+      if (!cart.id || !cart.lines.length) throw new Error("Your bag is empty.");
+      var co = { id: checkoutId || cart.id };
       // If Wix refuses the address the customer just types it on the Wix checkout instead.
-      return addr ? setCheckoutAddress(cart.id, addr).then(function () { return cart; }, function (e) {
-        console.warn("[Sanjh Shringar] Couldn't pre-fill the checkout address:", e && e.message); return cart;
-      }) : cart;
-    }).then(function (cart) {
+      return addr ? setCheckoutAddress(co.id, addr).then(function () { return co; }, function (e) {
+        console.warn("[Sanjh Shringar] Couldn't pre-fill the checkout address:", e && e.message); return co;
+      }) : co;
+    }).then(function (co) {
       // Razorpay right here when the server is set up for it; otherwise Wix's own checkout pages
-      return payHere(cart.id, onStep).then(function (done) { if (!done) return wixCheckout(cart); });
+      return payHere(co.id, onStep).then(function (done) { if (!done) return wixCheckout(co); });
     });
   }
 
@@ -1150,6 +1195,6 @@
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
-    collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
+    collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, checkoutFor: checkoutFor, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();
