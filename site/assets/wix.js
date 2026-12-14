@@ -1172,10 +1172,19 @@
     var profile = {};
     if (opts.firstName) profile.firstName = String(opts.firstName).trim();
     if (opts.lastName) profile.lastName = String(opts.lastName).trim();
-    return req("/iam/authentication/v2/register", { body: { loginId: { email: String(opts.email || "").trim() }, password: String(opts.password || ""),
+    var email = String(opts.email || "").trim(), password = String(opts.password || "");
+    return req("/iam/authentication/v2/register", { body: { loginId: { email: email }, password: password,
       profile: profile, captchaTokens: [{ Recaptcha: token }] } })
       .then(function (r) { box.reset(); return r; }, function (e) { box.reset(); throw e; })
-      .then(handleIamState, iamError);
+      .then(handleIamState, function (e) {
+        /* Wix stores the account as soon as Sign Up is pressed and only blocks logging in until the email code
+           is entered. So "already exists" may be the same person coming back before confirming: with the same
+           password, logging in makes Wix send a fresh code (or simply logs in if it was already confirmed). */
+        if (e && e.code === "-19995") return loginWithEmail(email, password).catch(function () {
+          throw new Error("An account with this email already exists. Please log in instead.");
+        });
+        return iamError(e);
+      });
   }
   // The emailed 6-digit code for a new account. On www.wixapis.com this lives under /_api (as in @wix/sdk's
   // verification module); the path without /_api answers 404.
