@@ -1112,17 +1112,71 @@
     if (r && r.state === "OWNER_APPROVAL_REQUIRED") throw new Error("Your account is waiting for store approval.");
     throw new Error((r && r.message) || "Please check your details and try again.");
   }
+  // Wix's own wording ("Identity not found", …) turned into plain messages for customers.
+  var IAM_ERRORS = {
+    "-19999": "We couldn't find an account with that email. Please sign up first.",
+    "-19976": "That password isn't right. Please try again or use \"Forgot password?\".",
+    "-19995": "An account with this email already exists. Please log in instead.",
+    "-19973": "Please reset your password using \"Forgot password?\".",
+    "-19971": "The security check didn't complete. Please try again.",
+    "-19970": "The security check didn't complete. Please try again."
+  };
+  function iamError(e) {
+    if (e && IAM_ERRORS[e.code]) { var friendly = new Error(IAM_ERRORS[e.code]); friendly.code = e.code; friendly.status = e.status; throw friendly; }
+    throw e;
+  }
   function loginWithEmail(email, password) {
     return req("/iam/authentication/v2/login", { body: { loginId: { email: String(email || "").trim() }, password: String(password || "") } })
-      .then(handleIamState);
+      .then(handleIamState, iamError);
+  }
+  /* Wix only accepts a new account with a Google reCAPTCHA token (error -19971 "Didn't receive Captcha token"
+     without one; logging in needs none). The key is Wix's public invisible-reCAPTCHA key, the same one Wix's
+     own @wix/sdk uses (OAuthStrategy captchaInvisibleSiteKey). Most people see nothing; Google shows a picture
+     check only when it is unsure. */
+  var RECAPTCHA_KEY = "6LdoPaUfAAAAAJphvHoUoOob7mx0KDlXyXlgrx5v";
+  var rcLoad = null, rcId = null, rcWait = null;
+  function loadRecaptcha() {
+    if (window.grecaptcha && grecaptcha.render) return Promise.resolve();
+    if (!rcLoad) rcLoad = new Promise(function (resolve, reject) {
+      window.__ssRecaptchaReady = function () { resolve(); };
+      var s = document.createElement("script");
+      s.src = "https://www.google.com/recaptcha/api.js?onload=__ssRecaptchaReady&render=explicit"; s.async = true;
+      s.onerror = function () { rcLoad = null; reject(new Error("The security check couldn't load. Please check your connection and try again.")); };
+      document.head.appendChild(s);
+    });
+    return rcLoad;
+  }
+  function captchaToken() {
+    return loadRecaptcha().then(function () {
+      return new Promise(function (resolve, reject) {
+        var timer = setTimeout(function () { if (rcWait) { rcWait = null; reject(new Error("The security check wasn't finished. Please press Sign Up again.")); } }, 180000);
+        rcWait = {
+          resolve: function (t) { clearTimeout(timer); resolve(t); },
+          reject: function (e) { clearTimeout(timer); reject(e); }
+        };
+        if (rcId === null) {
+          var box = document.createElement("div");
+          box.className = "ss-recaptcha";
+          document.body.appendChild(box);
+          rcId = grecaptcha.render(box, {
+            sitekey: RECAPTCHA_KEY, size: "invisible", badge: "bottomleft",
+            callback: function (t) { var w = rcWait; rcWait = null; if (w) w.resolve(t); },
+            "error-callback": function () { var w = rcWait; rcWait = null; if (w) w.reject(new Error("The security check couldn't load. Please try again.")); }
+          });
+        } else grecaptcha.reset(rcId);
+        grecaptcha.execute(rcId);
+      });
+    });
   }
   function registerWithEmail(opts) {
     opts = opts || {};
     var profile = {};
     if (opts.firstName) profile.firstName = String(opts.firstName).trim();
     if (opts.lastName) profile.lastName = String(opts.lastName).trim();
-    return req("/iam/authentication/v2/register", { body: { loginId: { email: String(opts.email || "").trim() }, password: String(opts.password || ""), profile: profile } })
-      .then(handleIamState);
+    return captchaToken().then(function (token) {
+      return req("/iam/authentication/v2/register", { body: { loginId: { email: String(opts.email || "").trim() }, password: String(opts.password || ""),
+        profile: profile, captchaTokens: [{ InvisibleRecaptcha: token }] } });
+    }).then(handleIamState, iamError);
   }
   function verifyEmailCode(stateToken, code) {
     return req("/iam/verification/v1/auth/verify", { body: { stateToken: stateToken, code: String(code || "").trim() } })
