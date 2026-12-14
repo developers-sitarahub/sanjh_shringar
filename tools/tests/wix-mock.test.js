@@ -132,6 +132,7 @@ global.fetch = async (url, opts = {}) => {
     if (body.callbacks.cartPageUrl !== "https://sanjh.wix-site-host.com/order?checkout=cancelled&via=bag") throw new Error("back-to-bag does not go to the cancelled page");
     return ok({ redirectSession: { fullUrl: "https://checkout.wix.com/xyz" } });
   }
+  if (u.pathname === "/categories/v1/categories/c1/list-items") return ok({ items: [{ catalogItemId: "p9" }, { catalogItemId: "p1" }], pagingMetadata: { hasNext: false } });
   return ok({ message: "not mocked " + u.pathname }, 404);
 };
 global.URL = URL;
@@ -145,10 +146,12 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(list.length === 1 && p.h === "maroon-floral-lehenga", "catalog loads products with slug");
   assert(p.cols.join() === "bridal,haldi-and-mehendi", "a product in a category made in Wix is listed under that category's slug");
   const cols = await W.collections();
-  assert(cols.map(c => c.key).join() === "sangeet,bridal,haldi-and-mehendi",
-    "every Wix category with products is a collection, in the dashboard's order; homepage helpers, All Products and empty ones are left out");
+  assert(cols.map(c => c.key).join() === "bridal,haldi-and-mehendi",
+    "every Wix category with products a visitor can see is a collection, in the dashboard's order; helpers, All Products, empty ones and ones with only hidden products (Sangeet here) are left out");
   assert(!cols.some(c => c.key === "wedding-collection"), "a category switched off in Wix is not a collection");
-  assert(cols[1].count === 5 && cols[1].own && !cols[0].own && cols[0].name === "Sangeet", "the site's own collections are marked, new ones aren't");
+  assert(cols[0].count === 1 && cols[0].own && !cols[1].own && cols[1].name === "Haldi And Mehendi", "the site's own collections are marked, new ones aren't; counts are visible products");
+  assert((await W.collectionOrder("bridal")).join() === "p9,p1", "a collection's Featured order is the order arranged in Wix");
+  assert(W.inOrder([{ id: "p1" }, { id: "x" }, { id: "p9" }], ["p9", "p1"]).map(x => x.id).join() === "p9,p1,x", "products follow the Wix order; others keep their place after them");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
   assert(p.images.length === 3 && p.images[0].includes("static.wixstatic.com/media/abc~mv2.jpg/v1/fill"), "media URLs built");
   assert(p.images[0].endsWith("/abc~mv2.webp"), "product photos requested as WebP");

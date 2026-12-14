@@ -124,12 +124,12 @@
     var d = dynCols.filter(function (c) { return c.key === key; })[0];
     return d ? { title: d.name, eyebrow: "Shop by category", intro: d.intro || "" } : null;
   }
+  // In the order the categories have in the Wix dashboard; the site's own collections keep their names
   function menuCollections(list) {
-    var have = {}; list.forEach(function (c) { have[c.key] = c; });
-    var own = Object.keys(COLS).filter(function (k) { return k !== "all" && k !== "under-3k" && have[k]; })
-      .map(function (k) { return { key: k, label: COLS[k].nav || COLS[k].title, note: COLS[k].note || "" }; });
-    var added = list.filter(function (c) { return !c.own && !COLS[c.key]; }).map(function (c) { return { key: c.key, label: c.name, note: "" }; });
-    return own.concat(added);
+    return list.filter(function (c) { return c.key !== "all" && c.key !== "under-3k"; }).map(function (c) {
+      var k = COLS[c.key];
+      return k ? { key: c.key, label: k.nav || k.title, note: k.note || "" } : { key: c.key, label: c.name, note: "" };
+    });
   }
   function renderCollections(list) {
     if (!list || !list.length) return;   // Wix didn't answer: keep the menu written into the page
@@ -254,8 +254,18 @@
   function markLoaded() { $$("img").forEach(function (im) { if (im.complete && im.naturalWidth) im.classList.add("is-loaded"); }); }
   markLoaded(); window.addEventListener("load", markLoaded);
 
-  // Banner: start the phone frame in the right shape (remembered from the last visit) so nothing jumps
-  try { if (localStorage.getItem("ss.bannerMobile") === "1") { var bm0 = $(".x-banner"); if (bm0) bm0.classList.add("has-mobile"); } } catch (e) { /* private mode */ }
+  // Banner: start the frame in the right shape (remembered from the last visit) so nothing jumps
+  function bannerShape(el, r) {
+    if (!el || !r || !r.d) return;
+    el.style.setProperty("--banner-r", String(r.d));
+    el.style.setProperty("--banner-rm", String(r.m || r.d));
+    el.classList.add("has-ratio");
+  }
+  try {
+    var bm0 = $(".x-banner");
+    if (bm0 && localStorage.getItem("ss.bannerMobile") === "1") bm0.classList.add("has-mobile");
+    bannerShape(bm0, JSON.parse(localStorage.getItem("ss.bannerRatio") || "null"));
+  } catch (e) { /* private mode */ }
   if ($("[data-shop-grid]")) {
     $("[data-shop-grid]").innerHTML = skeletons(6);
     var initCol = params.get("c") || "all";
@@ -393,6 +403,12 @@
       var hasMob = !!get("hero.mobile", "image");
       banner.classList.toggle("has-mobile", hasMob);
       try { localStorage.setItem("ss.bannerMobile", hasMob ? "1" : "0"); } catch (e) { /* private mode */ }
+      // The frame takes the banner picture's own shape on every screen, so no part of it is cut off.
+      // Phones use hero.mobile's shape when there is one.
+      var shape = { d: +get("hero.image", "ratio") || 0, m: +get("hero.mobile", "ratio") || 0 };
+      if (!shape.d) { banner.classList.remove("has-ratio"); shape = null; }
+      else bannerShape(banner, shape);
+      try { localStorage.setItem("ss.bannerRatio", JSON.stringify(shape)); } catch (e) { /* private mode */ }
       var bH = $(".x-banner__title", bText), hTitle = get("hero.title", "text").trim();
       if (bH && hTitle) bH.innerHTML = md(hTitle);
       var bBtn = $("[data-banner-btn]", bText), bLabel = get("hero.button", "text").trim();
@@ -1497,6 +1513,8 @@
     var shopQ = (params.get("q") || "").trim().toLowerCase();
     var urlPrice = /^\d+-\d+$/.test(params.get("price") || "") ? params.get("price") : "";
     var state = { sizes: [], price: urlPrice || (col === "under-3k" ? "0-3000" : "all"), sale: false, sort: "featured" };
+    // "Featured" = the order the products are arranged in, in this category in the Wix dashboard
+    var featuredIds = null;
     function renderShop() {
       if (!shopGrid) return;
       var list = col === "wishlist" ? P.filter(function (p) { return wish.indexOf(p.h) > -1; })
@@ -1513,6 +1531,7 @@
         if (s === "name") return a.name.localeCompare(b.name);
         return 0;
       });
+      if (s === "featured" && featuredIds && W && W.inOrder) list = W.inOrder(list, featuredIds);
       shopGrid.innerHTML = list.map(card).join("");
       $("[data-shop-count]").textContent = list.length + (list.length === 1 ? " piece" : " pieces") + (shopQ ? ' for "' + params.get("q").trim() + '"' : "");
       $("[data-shop-empty]").hidden = list.length > 0;
@@ -1569,6 +1588,9 @@
         renderShop();
       });
       renderShop();
+      if (W && W.collectionOrder && col !== "all" && col !== "wishlist" && col !== "under-3k") {
+        W.collectionOrder(col).then(function (ids) { if (ids.length) { featuredIds = ids; renderShop(); } }).catch(function () { /* keep the store order */ });
+      }
     }
 
     /* ---------- Product page ---------- */

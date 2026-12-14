@@ -2190,3 +2190,10 @@ body.checkout-page .co-foot { margin-top: 48px; flex-shrink: 0; }
 .hsearch__list--panel .hsearch__item a { min-height: 44px; padding: 10px 16px; color: #5A4A52; font-size: var(--fs-sm); }
 .hsearch__list--panel .hsearch__item + .hsearch__item a { border-top: 0; }
 .hsearch__list--panel .hsearch__item--all a { border-top: 1px solid var(--border); color: var(--maroon); }
+
+/* Home banner in its own shape: the frame matches the banner picture (set from Wix), on every screen,
+   so the whole picture shows and nothing is cut. Phones use the hero.mobile picture's shape if set. */
+.x-banner.has-ratio:not(.is-fallback) picture { aspect-ratio: var(--banner-r); }
+@media (max-width: 760px) {
+  .x-banner.has-ratio:not(.is-fallback) picture { aspect-ratio: var(--banner-rm, var(--banner-r)); }
+}

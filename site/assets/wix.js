@@ -112,6 +112,13 @@
     var m = v.match(/^https:\/\/static\.wixstatic\.com\/media\/([^\/?#]+)/);
     return m ? m[1] : "";
   }
+  // Width / height of a Wix picture, read from its address ("…#originWidth=1920&originHeight=1080")
+  function ratioOf(v) {
+    var s = rawMedia(v), w = /originWidth=(\d+)/.exec(s), h = /originHeight=(\d+)/.exec(s);
+    if (!w && v && typeof v === "object") { w = [0, v.width]; h = [0, v.height]; }
+    var r = w && h && +w[1] > 0 && +h[1] > 0 ? +w[1] / +h[1] : 0;
+    return r ? Math.round(r * 10000) / 10000 : 0;
+  }
   function img(v, w, h, mode) { // mode "fit" = whole picture scaled down, never cropped
     var raw = rawMedia(v); if (!raw) return "";
     var f = fileId(raw);
@@ -203,22 +210,62 @@
     var c = catByName[norm(name)];
     return mappedKey(name) || (c && c.slug) || "";
   }
-  // [{ key, name, count, own }] in the Wix dashboard's category order; own = one of the site's collections
+  // [{ key, name, count, own }] in the Wix dashboard's category order; own = one of the site's collections.
+  // count = products a visitor can see (Wix's own count includes hidden products), so a category whose
+  // products are all hidden isn't listed.
   function collections() {
-    return fetchCategories().then(function (cats) {
-      var seen = {}, out = [];
+    return Promise.all([fetchCategories(), loadCatalog().catch(function () { return []; })]).then(function (res) {
+      var cats = res[0], shown = {}, seen = {}, out = [];
+      (res[1] || []).forEach(function (p) { (p.cols || []).forEach(function (k) { shown[k] = (shown[k] || 0) + 1; }); });
       cats.slice().sort(function (a, b) {
         return ((a.parentCategory || {}).index || 0) - ((b.parentCategory || {}).index || 0);
       }).forEach(function (c) {
         var key = categoryKey(c.name);
-        if (!key || !(c.itemCounter > 0)) return;
-        if (seen[key]) { seen[key].count += c.itemCounter; return; }
-        seen[key] = { key: key, name: String(c.name).trim(), count: c.itemCounter, own: !!mappedKey(c.name),
+        if (!key || seen[key] || !shown[key]) return;
+        seen[key] = { key: key, name: String(c.name).trim(), count: shown[key], own: !!mappedKey(c.name),
           intro: typeof c.description === "string" ? strip(c.description) : "" };
         out.push(seen[key]);
       });
       return out;
     });
+  }
+
+  /* Product order as arranged in the Wix dashboard (Categories → a category → drag products).
+     categoryItems(id) -> product ids in that order; collectionOrder(key) -> the order for a site
+     collection (its categories one after another). */
+  function categoryItems(id) {
+    return cached("items:" + id, function () {
+      var out = [];
+      function page(cursor) {
+        return req("/categories/v1/categories/" + encodeURIComponent(id) + "/list-items", { body: {
+          treeReference: { appNamespace: "@wix/stores" }, cursorPaging: cursor ? { limit: 100, cursor: cursor } : { limit: 100 } } })
+          .then(function (r) {
+            out = out.concat(((r && r.items) || []).map(function (i) { return i.catalogItemId; }).filter(Boolean));
+            var m = r && r.pagingMetadata, next = m && m.cursors && m.cursors.next;
+            return next && m.hasNext !== false ? page(next) : out;
+          });
+      }
+      return page(null);
+    });
+  }
+  function collectionOrder(key) {
+    return fetchCategories().then(function (cats) {
+      var mine = cats.filter(function (c) {
+        return key === "all" ? /^all products$/i.test(String(c.name || "").trim()) : categoryKey(c.name) === key;
+      });
+      return Promise.all(mine.map(function (c) { return categoryItems(c._id || c.id).catch(function () { return []; }); }));
+    }).then(function (lists) {
+      var out = [];
+      lists.forEach(function (l) { l.forEach(function (id) { if (out.indexOf(id) < 0) out.push(id); }); });
+      return out;
+    });
+  }
+  // Products in the given order of ids; any not in it keep their place after those that are
+  function inOrder(list, ids) {
+    if (!ids || !ids.length) return list;
+    var at = {}; ids.forEach(function (id, i) { at[id] = i; });
+    return list.map(function (p, i) { return { p: p, k: p.id in at ? at[p.id] : ids.length + i }; })
+      .sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.p; });
   }
 
   // Image set on the Wix Stores category behind a site collection (e.g. "bridal" -> "Bridal")
@@ -338,7 +385,11 @@
             return list;
           });
         });
-      }).then(function (raws) { return raws.map(function (r) { return toProduct(r, byId); }); });
+      }).then(function (raws) {
+        var list = raws.map(function (r) { return toProduct(r, byId); });
+        // Same order as "All Products" in the Wix dashboard
+        return collectionOrder("all").then(function (ids) { return inOrder(list, ids); }, function () { return list; });
+      });
     });
   }
 
@@ -368,7 +419,7 @@
           if (!key) return;
           var link = f.link || f.url || "";
           if (link && typeof link === "object") link = link.url || link.href || "";
-          out[key] = { text: f.text != null ? String(f.text) : (f.value != null ? String(f.value) : ""), image: img(f.image, 1600, 2000), full: img(f.image, 3000, 3000, "fit"), link: String(link || ""),
+          out[key] = { text: f.text != null ? String(f.text) : (f.value != null ? String(f.value) : ""), image: img(f.image, 1600, 2000), full: img(f.image, 3000, 3000, "fit"), ratio: ratioOf(f.image), link: String(link || ""),
             on: f.showtext === true || f.showtext === "true" };
         });
         return out;
@@ -1085,6 +1136,6 @@
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
-    collections: collections, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
+    collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();
