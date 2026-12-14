@@ -40,14 +40,14 @@ global.fetch = async (url, opts = {}) => {
   if (u.pathname === "/oauth2/token") return ok({ access_token: "tok", refresh_token: "ref", expires_in: 14400 });
   if (opts.headers && opts.headers.Authorization !== "tok") throw new Error("missing raw token header");
   if (u.pathname === "/categories/v1/categories/query" && !body.returnNonVisibleCategories) throw new Error("hidden categories not requested");
-  // Live Wix shape: real categories are hidden (visible: false); dashboard order is parentCategory.index
+  // Live Wix shape: visible = "Show in online store"; dashboard order is parentCategory.index
   if (u.pathname === "/categories/v1/categories/query") return ok({ categories: [
-    { id: "c1", name: "Bridal", slug: "bridal", itemCounter: 5, visible: false, parentCategory: { index: 3 } },
-    { id: "c2", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2, visible: true, parentCategory: { index: 0 } },
+    { id: "c1", name: "Bridal", slug: "bridal", itemCounter: 5, visible: true, parentCategory: { index: 3 } },
+    { id: "c2", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2, visible: false, parentCategory: { index: 0 } },
     { id: "c3", name: "Wedding Collection", slug: "wedding-collection", itemCounter: 2, visible: false, parentCategory: { index: 6 } },
     { id: "c4", name: "All Products", slug: "all-products", itemCounter: 17, visible: true, parentCategory: { index: 1 } },
-    { id: "c5", name: "Haldi And Mehendi", slug: "haldi-and-mehendi", itemCounter: 1, visible: false, parentCategory: { index: 5 } },
-    { id: "c6", name: "Sangeet", slug: "sangeet", itemCounter: 3, visible: false, parentCategory: { index: 2 } },
+    { id: "c5", name: "Haldi And Mehendi", slug: "haldi-and-mehendi", itemCounter: 1, visible: true, parentCategory: { index: 5 } },
+    { id: "c6", name: "Sangeet", slug: "sangeet", itemCounter: 3, visible: true, parentCategory: { index: 2 } },
     { id: "c7", name: "Designer Blouses", slug: "designer-blouses", itemCounter: 0, visible: false, parentCategory: { index: 4 } }] });
   if (u.pathname === "/stores/v3/products/search") return ok({ products: [product], pagingMetadata: { hasNext: false } });
   if (u.pathname === "/stores/v3/products/slug/enter-style") return ok({ product: Object.assign({}, product, { slug: "enter-style", infoSections: [],
@@ -145,8 +145,9 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(list.length === 1 && p.h === "maroon-floral-lehenga", "catalog loads products with slug");
   assert(p.cols.join() === "bridal,haldi-and-mehendi", "a product in a category made in Wix is listed under that category's slug");
   const cols = await W.collections();
-  assert(cols.map(c => c.key).join() === "sangeet,bridal,haldi-and-mehendi,wedding-collection",
+  assert(cols.map(c => c.key).join() === "sangeet,bridal,haldi-and-mehendi",
     "every Wix category with products is a collection, in the dashboard's order; homepage helpers, All Products and empty ones are left out");
+  assert(!cols.some(c => c.key === "wedding-collection"), "a category switched off in Wix is not a collection");
   assert(cols[1].count === 5 && cols[1].own && !cols[0].own && cols[0].name === "Sangeet", "the site's own collections are marked, new ones aren't");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
   assert(p.images.length === 3 && p.images[0].includes("static.wixstatic.com/media/abc~mv2.jpg/v1/fill"), "media URLs built");

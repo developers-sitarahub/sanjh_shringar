@@ -389,7 +389,8 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
     { id: "a", name: "Sangeet", slug: "sangeet", itemCounter: 3 },
     { id: "b", name: "Wedding Collection", slug: "wedding-collection", itemCounter: 2 },   // part of "bridal"
     { id: "c", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2 },
-    { id: "d", name: "Empty Edit", slug: "empty-edit", itemCounter: 0 }] };
+    { id: "d", name: "Empty Edit", slug: "empty-edit", itemCounter: 0 },
+    { id: "e", name: "Old Edit", slug: "old-edit", itemCounter: 4, visible: false }] };   // switched off in Wix
   const f = async (u) => new Response(JSON.stringify(u.endsWith("/oauth2/token") ? { access_token: "VIS", expires_in: 14400 }
     : u.endsWith("/categories/v1/categories/query") ? cats : { products: [], pagingMetadata: { hasNext: false } }), { status: 200 });
   const page = async (path) => { const r = await worker.fetch(new Request("https://example.test" + path), {}, {}, f); return { status: r.status, html: await r.text() }; };
@@ -400,8 +401,10 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   r = await page("/shop?c=homepage-hero");
   say2(title(r.html).startsWith("Shop"), "homepage helper categories aren't shop pages");
   r = await page("/sitemaps/site.xml");
-  say2(r.html.includes("/shop?c=sangeet<") && !r.html.includes("c=wedding-collection") && !r.html.includes("c=homepage-hero") && !r.html.includes("c=empty-edit"),
-    "the sitemap lists new categories with products, not the site's own ones twice, helpers or empty ones");
+  say2(r.html.includes("/shop?c=sangeet<") && !r.html.includes("c=wedding-collection") && !r.html.includes("c=homepage-hero") && !r.html.includes("c=empty-edit") && !r.html.includes("c=old-edit"),
+    "the sitemap lists new categories with products, not the site's own ones twice, helpers, empty or switched-off ones");
+  r = await page("/shop?c=old-edit");
+  say2(title(r.html).startsWith("Shop"), "a category switched off in Wix gets no shop page title");
 }
 
 if (failed) process.exitCode = 1;

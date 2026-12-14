@@ -172,9 +172,14 @@
   function fetchCategories() {
     if (catsP) return catsP;
     return (catsP = cached("categories", function () { return req("/categories/v1/categories/query", {
-      // Hidden categories (Wix hides store categories by default) must still resolve to names.
+      // Hidden categories are requested too: the homepage helpers ("Homepage …") work even when hidden.
       body: { treeReference: { appNamespace: "@wix/stores" }, query: { cursorPaging: { limit: 100 } }, returnNonVisibleCategories: true }
-    }).then(function (r) { return r.categories || []; }); }).then(function (cats) { indexCategories(cats); return cats; })
+    }).then(function (r) { return r.categories || []; }); }).then(function (cats) {
+      // A category switched off in Wix (not shown in the online store) is left out everywhere:
+      // menus, collection tabs, search and a product's categories. Its products still show under All.
+      cats = cats.filter(function (c) { return c.visible !== false || NOT_A_COLLECTION.test(String(c.name || "").trim()); });
+      indexCategories(cats); return cats;
+    })
       .catch(function () { catsP = null; return []; }));
   }
 

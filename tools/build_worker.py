@@ -634,7 +634,7 @@ async function wixCollections(fetchImpl) {
   return remember("categories", async () => {
     const r = await storeApi(fetchImpl, "/categories/v1/categories/query",
       { treeReference: { appNamespace: "@wix/stores" }, query: { cursorPaging: { limit: 100 } }, returnNonVisibleCategories: true });
-    return (r.categories || []).filter((c) => c.slug && c.itemCounter > 0 && !/^(homepage\b|all products$)/i.test(String(c.name || "").trim())
+    return (r.categories || []).filter((c) => c.slug && c.itemCounter > 0 && c.visible !== false && !/^(homepage\b|all products$)/i.test(String(c.name || "").trim())
       && OWN_CATEGORY_NAMES.indexOf(squash(c.name)) < 0 && !Object.prototype.hasOwnProperty.call(COLLECTIONS, c.slug))
       .map((c) => ({ slug: c.slug, name: String(c.name).trim() }));
   });
