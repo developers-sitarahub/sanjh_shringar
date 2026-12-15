@@ -7,10 +7,10 @@
 :root {
   /* Palette — Modern Festive: blush white, rani pink, plum ink (no gold).
      (Variable names kept from the first theme so every rule re-themes at once.) */
-  --ivory: #FFEED9;         /* site background: warm peach cream (was blush white #FFF8FA) */
-  --cream: #FCEEF3;
-  --sand: #F3E4EA;
-  --blush: #FBE6EE;
+  --ivory: #FBF1EC;         /* site background: warm rose-ivory, sits between peach warmth and the rani pink */
+  --cream: #F7E7E1;         /* soft panels and hovers, one step deeper than the background */
+  --sand: #EFDDD6;
+  --blush: #F8E3E0;
   --maroon: #B3164F;
   --maroon-deep: #7A0E3A;
   --maroon-ink: #2A0F1F;
@@ -19,7 +19,7 @@
   --gold-text: #B3164F;     /* rani pink text, 5.9:1 on blush white */
   --ink: #2A0F1F;
   --muted: #6E5562;         /* 6.4:1 on ivory */
-  --border: #F0D9E2;
+  --border: #EBD6CF;         /* warm rose hairlines */
   --white: #FFFFFF;
   --success: #2F6B3E;
   --danger: #A12A2A;
@@ -153,7 +153,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .header {
   position: sticky; top: 0; z-index: 50;
-  background: rgba(255, 238, 217, .94); /* the site background, #FFEED9 */
+  background: rgba(251, 241, 236, .94); /* the site background, #FBF1EC */
   backdrop-filter: saturate(140%) blur(10px);
   -webkit-backdrop-filter: saturate(140%) blur(10px);
   border-bottom: 1px solid var(--border); /* always divides the header from the page */
