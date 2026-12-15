@@ -1710,23 +1710,9 @@
             return base ? Object.assign({}, base, full, { cols: base.cols.length ? base.cols : full.cols }) : full;
           }).catch(function () { return base || null; })
         : Promise.resolve(base || null);
-      // Per-product detail panels from the "Product Details" CMS collection (if set up)
-      var detailsP = LIVE && W.loadProductDetails
-        ? W.loadProductDetails((window.SS_WIX || {}).detailsCollection).catch(function (e) {
-            if (window.console) console.warn("Product Details collection not loaded:", e && e.message); return null;
-          })
-        : Promise.resolve(null);
-      Promise.all([pdpP, detailsP]).then(function (r) {
-        var prod = r[0];
-        // Panels below the photos: the product's own Info Sections (set on the product in Wix) come
-        // first and win over a "Product Details" table column with the same title; the table's other
-        // columns follow. Without a table row, the Info Sections and description headings are used.
-        if (prod && r[1]) {
-          var rowSecs = r[1].sectionsFor(prod);
-          if (rowSecs.length) prod.sections = W.mergeSections((prod.sections || []).filter(function (s) { return s.info; }), rowSecs);
-        }
-        renderPdp(prod);
-      });
+      // Panels below the photos come from the product itself in Wix: its Info Sections, then any
+      // bold heading in its description
+      pdpP.then(renderPdp);
     }
 
     // Description: short preview with "View more" (Wix bold headings become labelled lines)

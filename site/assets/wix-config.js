@@ -15,10 +15,6 @@ window.SS_WIX = {
      Shown on the homepage (#SanjhShringarBride row) and the Our Story page. */
   bridesCollection: "Brides",
 
-  /* ID of the Wix CMS collection with each product's detail panels (one row per product,
-     one column per panel). Shown in the CMS as "Product Details". */
-  detailsCollection: "ProductDetails",
-
   /* ID of the Wix CMS collection with the Instagram reels shown on the homepage ("See it move").
      One row per reel: Reel Link, Sort Order, Show. Shown in the CMS as "Reels". */
   reelsCollection: "Reels",

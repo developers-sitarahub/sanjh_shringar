@@ -77,15 +77,6 @@ global.fetch = async (url, opts = {}) => {
     cart.lineItems = cart.lineItems.filter(li => !body.lineItemIds.includes(li.id));
     return ok({ cart });
   }
-  if (u.pathname === "/wix-data/v2/collections/ProductDetails") return ok({ collection: { id: "ProductDetails", fields: [
-    { key: "title", displayName: "Product", type: "TEXT" }, { key: "_id", displayName: "ID", type: "TEXT" },
-    { key: "customisation", displayName: "Customisation", type: "TEXT" }, { key: "fabric", displayName: "Fabric & work", type: "RICH_TEXT" },
-    { key: "care", displayName: "Care", type: "TEXT" }, { key: "photo", displayName: "Photo", type: "IMAGE" },
-    { key: "product", displayName: "Product link", type: "REFERENCE" }, { key: "productId", displayName: "Product ID", type: "TEXT" } ] } });
-  if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "ProductDetails") return ok({ dataItems: [
-    { data: { title: "Maroon Floral Lehenga", customisation: "Free custom sizing.\nSleeves on request.", fabric: "<p>Georgette with <b>zari</b> work.</p>", care: "", photo: "x" } },
-    { data: { title: "Something else", product: "p-other", care: "Hand wash." } },
-    { data: { title: "Old name before a rename", productId: "p-text-id", customisation: "Sleeves free." } } ] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Navbar") return ok({ dataItems: [
     { data: { title: "Our Story", link: "/about", sortOrder: 3, show: true } },
     { data: { title: "New Drops", category: "New Drops", sortOrder: 1, show: true } },
@@ -191,16 +182,6 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(reels[0].link === "https://www.instagram.com/reel/DeG7mGTqC60/" && reels[0].title === "Mind" && reels[2].title === "", "reel link cleaned up from any Instagram link form; a link typed in Title still works");
   assert(W.reelId("https://www.instagram.com/reel/DeG7mGTqC60/?lqvp=MXVi") === "DeG7mGTqC60" && W.reelId("nope") === "", "reel id read from a shared link with tracking text");
   assert((await W.loadReels("")).length === 0, "no reels collection configured -> no reels");
-  const D = await W.loadProductDetails("ProductDetails");
-  const ds = D.sectionsFor(p);
-  assert(ds.map(s => s.title).join("|") === "Customisation|Fabric & work", "CMS columns become panels in column order; empty cells and non-text columns skipped");
-  assert(ds[0].blocks.map(b => b.text).join("/") === "Free custom sizing./Sleeves on request." && ds[1].blocks[0].text === "Georgette with zari work.", "panel text from plain and rich-text cells");
-  assert(D.sectionsFor({ id: "p-other", h: "x", name: "y" })[0].title === "Care", "row can match a product through a reference column");
-  const t3 = D.sectionsFor({ id: "p-text-id", h: "new-name", name: "New Name" });
-  assert(t3.length === 1 && t3[0].title === "Customisation", "product picked by id still matches after a rename; a Product ID column is a link, never a panel");
-  const merged = W.mergeSections(ds, p.sections);
-  assert(merged.map(s => s.title).join("|") === "Customisation|Fabric & work|Care", "CMS panels first, then Wix sections not already covered");
-  assert((await W.loadProductDetails("")).sectionsFor(p).length === 0, "no details collection configured -> no CMS panels");
   let c = await W.getCart();
   assert(c.lines.length === 0, "empty cart when Wix returns 404");
   c = await W.addToCart("p1", "v-m", 2);

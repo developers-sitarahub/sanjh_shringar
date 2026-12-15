@@ -403,11 +403,20 @@
     // description heading with the same title.
     var descB = textBlocks(raw.plainDescription);
     // Info Sections keep their formatting (bold, italic, underline, lists, links) for the panels
+    // (an Info Section whose whole text is bold, e.g. "Dry clean only.", still counts as text)
     var sections = (raw.infoSections || []).map(function (s) {
-      return { title: String(s.title || "").trim(), blocks: textBlocks(s.plainDescription), html: richHtml(s.plainDescription), info: true };
+      var html = richHtml(s.plainDescription), blocks = textBlocks(s.plainDescription);
+      if (!blocks.length && html) blocks = [{ title: "", text: strip(s.plainDescription) }];
+      return { title: String(s.title || "").trim(), blocks: blocks, html: html };
     }).filter(function (s) { return s.title && s.blocks.length; });
     var infoTitles = sections.map(function (s) { return norm(s.title); });
-    descB.filter(function (b) { return b.title && infoTitles.indexOf(norm(b.title)) < 0; }).forEach(function (b) {
+    // A description heading is left out when an Info Section covers it, also under a longer
+    // title ("Shipping" in the description, "Shipping & delivery" as the Info Section)
+    var covered = function (t) {
+      t = norm(t);
+      return infoTitles.some(function (it) { return it === t || it.indexOf(t) === 0 || t.indexOf(it) === 0; });
+    };
+    descB.filter(function (b) { return b.title && !covered(b.title); }).forEach(function (b) {
       var same = sections.filter(function (s) { return norm(s.title) === norm(b.title); })[0];
       if (same) same.blocks.push({ title: "", text: b.text }); // same heading twice in the description
       else sections.push({ title: b.title, blocks: [{ title: "", text: b.text }] });
@@ -494,55 +503,6 @@
         });
         return out;
       });
-  }
-
-  /* ---------- Product details (Wix CMS collection, one row per product) ----------
-     "Product" = reference to the Stores product (the live collection has no Title column; a
-     Title with the product's name or slug still works as a fallback). Every other text /
-     rich-text column is one panel on the product page:
-     column name = panel title, column order = panel order, empty cell = no panel.
-     The collection must allow "Anyone" to read. Returns { sectionsFor(product) }. */
-  function loadProductDetails(collectionId) {
-    var none = { sectionsFor: function () { return []; } };
-    if (!collectionId) return Promise.resolve(none);
-    return Promise.all([
-      req("/wix-data/v2/collections/" + encodeURIComponent(collectionId), { method: "GET" }),
-      req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 1000 } } } })
-    ]).then(function (res) {
-      var fields = ((res[0] && res[0].collection && res[0].collection.fields) || []);
-      // The product link: a Reference column to Stores → Products (any name), or a column called
-      // "Product" / "Product ID" even if it was imported as plain text. It is never a panel.
-      var isLink = function (f) { return f.type === "REFERENCE" || /^(product|productid|productlink|stores?product)$/.test(norm(f.key)); };
-      var cols = fields.filter(function (f) {
-        return f.key && f.key.charAt(0) !== "_" && f.key !== "title" && !isLink(f) && /^(TEXT|RICH_TEXT|RICH_CONTENT)$/.test(f.type || "TEXT");
-      });
-      var refKeys = fields.filter(isLink).map(function (f) { return f.key; });
-      var rows = {};
-      ((res[1] && res[1].dataItems) || []).forEach(function (it) {
-        var d = it.data || {};
-        var secs = cols.map(function (f) {
-          var v = d[f.key];
-          if (v && typeof v === "object") v = v.html || v.text || "";
-          v = String(v || "");
-          var blocks = /<[a-z][\s\S]*>/i.test(v) ? textBlocks(v) : v.split(/\n+/).map(function (t) { return t.trim(); }).filter(Boolean).map(function (t) { return { title: "", text: t }; });
-          return { title: String(f.displayName || f.key).trim(), blocks: blocks };
-        }).filter(function (x) { return x.blocks.length; });
-        if (!secs.length) return;
-        var keys = [norm(d.title)];
-        refKeys.forEach(function (k) { var r = d[k]; keys.push(String(r && typeof r === "object" ? (r._id || r.id || "") : (r || ""))); });
-        keys.filter(Boolean).forEach(function (k) { rows[k] = secs; });
-      });
-      return {
-        sectionsFor: function (p) {
-          return (p && (rows[p.id] || rows[norm(p.h)] || rows[norm(p.name)])) || [];
-        }
-      };
-    });
-  }
-  // Panels in order: CMS columns first, then any Info Section / description heading not already covered
-  function mergeSections(first, rest) {
-    var seen = (first || []).map(function (x) { return norm(x.title); });
-    return (first || []).concat((rest || []).filter(function (x) { return seen.indexOf(norm(x.title)) < 0; }));
   }
 
   /* ---------- Instagram reels (CMS collection "Reels") ----------
@@ -1323,7 +1283,7 @@
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
-    loadProductDetails: loadProductDetails, mergeSections: mergeSections, loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
+    loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, captchaBox: captchaBox, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, checkoutFor: checkoutFor, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
