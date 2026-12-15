@@ -172,6 +172,52 @@
     });
     return out;
   }
+  /* Wix rich text (an Info Section's text) -> safe HTML that keeps only bold, italic, underline,
+     strikethrough, lists, links and line breaks. Colours, fonts and sizes are dropped so the panel
+     keeps the shop's look; scripts, images and frames are removed entirely. */
+  var RICH_KEEP = { P: "p", BR: "br", STRONG: "strong", B: "strong", EM: "em", I: "em", U: "u", S: "s", STRIKE: "s",
+    UL: "ul", OL: "ol", LI: "li", A: "a", DIV: "p", H1: "p", H2: "p", H3: "p", H4: "p", H5: "p", H6: "p", BLOCKQUOTE: "p" };
+  var RICH_DROP = /^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|IMG|VIDEO|AUDIO|SVG|FORM|INPUT|BUTTON|TEXTAREA|SELECT)$/;
+  function richHtml(html) {
+    if (!html || typeof DOMParser === "undefined") return "";
+    var doc = new DOMParser().parseFromString("<div>" + html + "</div>", "text/html"), out = doc.createElement("div");
+    function wrapStyles(el, node) {
+      var st = (el.getAttribute && el.getAttribute("style")) || "", w = node;
+      var add = function (tag) { var t = doc.createElement(tag); t.appendChild(w); w = t; };
+      if (/font-weight:\s*(bold|[6-9]00)/i.test(st)) add("strong");
+      if (/font-style:\s*italic/i.test(st)) add("em");
+      if (/text-decoration[^;]*underline/i.test(st)) add("u");
+      if (/text-decoration[^;]*line-through/i.test(st)) add("s");
+      return w;
+    }
+    function copy(from, to) {
+      Array.prototype.forEach.call(from.childNodes, function (n) {
+        if (n.nodeType === 3) { to.appendChild(doc.createTextNode(n.nodeValue)); return; }
+        if (n.nodeType !== 1 || RICH_DROP.test(n.tagName)) return;
+        var tag = RICH_KEEP[n.tagName], el;
+        if (!tag) { var frag = doc.createElement("span"); copy(n, frag); var wrapped = wrapStyles(n, frag); to.appendChild(wrapped); return; }
+        el = doc.createElement(tag);
+        if (tag === "a") {
+          var href = String(n.getAttribute("href") || "").trim();
+          if (!/^(https?:|mailto:|tel:|\/)/i.test(href)) { copy(n, to); return; }
+          el.setAttribute("href", href);
+          if (/^https?:/i.test(href)) { el.setAttribute("target", "_blank"); el.setAttribute("rel", "noopener"); }
+        }
+        if (/^H[1-6]$/.test(n.tagName)) { var b = doc.createElement("strong"); copy(n, b); el.appendChild(b); }
+        else if (tag !== "br") copy(n, el);
+        to.appendChild(tag === "br" ? el : wrapStyles(n, el));
+      });
+    }
+    copy(doc.body.firstChild, out);
+    // Plain <span>s only carried styles: unwrap them
+    Array.prototype.slice.call(out.querySelectorAll("span")).forEach(function (sp) {
+      while (sp.firstChild) sp.parentNode.insertBefore(sp.firstChild, sp);
+      sp.parentNode.removeChild(sp);
+    });
+    // Empty paragraphs (Wix adds them for blank lines) are dropped
+    Array.prototype.slice.call(out.querySelectorAll("p")).forEach(function (p) { if (!p.textContent.trim() && !p.querySelector("br")) p.parentNode.removeChild(p); });
+    return out.textContent.trim() ? out.innerHTML : "";
+  }
   var blocksText = function (b) { return b.map(function (x) { return x.title ? x.title + ": " + x.text : x.text; }).join(" "); };
   var num = function (m) { var n = Number(m && (m.amount)); return isNaN(n) ? 0 : n; };
 
@@ -356,8 +402,9 @@
     // in its description ("Care", "Shipping", "Modest options"…). An Info Section wins over a
     // description heading with the same title.
     var descB = textBlocks(raw.plainDescription);
+    // Info Sections keep their formatting (bold, italic, underline, lists, links) for the panels
     var sections = (raw.infoSections || []).map(function (s) {
-      return { title: String(s.title || "").trim(), blocks: textBlocks(s.plainDescription) };
+      return { title: String(s.title || "").trim(), blocks: textBlocks(s.plainDescription), html: richHtml(s.plainDescription), info: true };
     }).filter(function (s) { return s.title && s.blocks.length; });
     var infoTitles = sections.map(function (s) { return norm(s.title); });
     descB.filter(function (b) { return b.title && infoTitles.indexOf(norm(b.title)) < 0; }).forEach(function (b) {

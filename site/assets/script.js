@@ -1718,9 +1718,13 @@
         : Promise.resolve(null);
       Promise.all([pdpP, detailsP]).then(function (r) {
         var prod = r[0];
-        // A product with a row in the Wix "Product Details" table shows exactly that row's columns
-        // (titles and text both from Wix). Without a row, its Wix description / info sections are used.
-        if (prod && r[1]) { var rowSecs = r[1].sectionsFor(prod); if (rowSecs.length) prod.sections = rowSecs; }
+        // Panels below the photos: the product's own Info Sections (set on the product in Wix) come
+        // first and win over a "Product Details" table column with the same title; the table's other
+        // columns follow. Without a table row, the Info Sections and description headings are used.
+        if (prod && r[1]) {
+          var rowSecs = r[1].sectionsFor(prod);
+          if (rowSecs.length) prod.sections = W.mergeSections((prod.sections || []).filter(function (s) { return s.info; }), rowSecs);
+        }
         renderPdp(prod);
       });
     }
@@ -1758,7 +1762,8 @@
       var secs = p.sections || [];
       acc.hidden = !secs.length;
       acc.innerHTML = secs.map(function (s, i) {
-        var body = s.blocks.map(function (b) {
+        // Info Sections keep their Wix formatting (already cleaned to bold/italic/underline/lists/links)
+        var body = s.html || s.blocks.map(function (b) {
           return "<p>" + (b.title ? "<strong>" + esc(b.title) + ":</strong> " : "") + esc(b.text) + "</p>";
         }).join("");
         return "<details" + (i === 0 ? " open" : "") + "><summary>" + esc(s.title) +
@@ -1813,7 +1818,6 @@
       function showPrice(price, was) {
         var off = was ? Math.round((1 - price / was) * 100) : 0;
         $("[data-pdp-price]").innerHTML = "<strong>" + inr(price) + "</strong>" + (was ? "<s>" + inr(was) + '</s><span class="tag tag--sale">' + off + "% off</span>" : "") + "<small>" + (LIVE ? "Shipping calculated at checkout" : "Inclusive of all taxes") + " · Free custom sizing</small>";
-        $("[data-pdp-emi]").innerHTML = price >= 3000 ? "Or pay in 3 easy instalments of <strong>" + inr(Math.ceil(price / 3)) + "</strong> with UPI / card EMI" : "Add sleeves or a custom fit, free.";
         $("[data-sticky-price]").textContent = inr(price);
       }
       showPrice(p.price, p.was);
