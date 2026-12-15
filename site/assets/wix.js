@@ -591,7 +591,7 @@
           var order = Number(f.sortorder);
           var src = function (w) { return img(pic, w, Math.round(w / ratio), "fill"); };
           return {
-            src: src(1600), srcset: [800, 1200, 1600, 2400].map(function (w) { return src(w) + " " + w + "w"; }).join(", "),
+            src: src(1600), srcset: [800, 1200, 1600, 2400, 3000].map(function (w) { return src(w) + " " + w + "w"; }).join(", "),
             ratio: ratio, link: link, title: String(f.title || "").trim(), has: !!rawMedia(pic),
             show: show == null || show === "" || show === true, order: isNaN(order) || f.sortorder === "" || f.sortorder == null ? Infinity : order, idx: idx
           };

@@ -337,12 +337,14 @@
 
   /* Banner slider: one slide per "Home Banners" row. It moves on by itself every few seconds
      (not while the mouse is over it, something in it has focus, or the visitor prefers less motion),
-     swipes on phones, and has arrows on computers and dots to jump to a banner. The frame takes the
-     first banner's shape, so banners of the same size show whole. No rows = the single banner. */
+     swipes on phones, and has arrows on computers and dots to jump to a banner. The frame is 2:1
+     (3000 x 1500 px) on computers and phones alike. No rows = the single banner. */
   function applyBanners(list) {
     var banner = $(".x-banner");
     if (!banner || !list || !list.length) return;
-    var shape = { d: list[0].ratio };
+    // Banner size: 3000 x 1500 px (2:1) on every screen. A picture of another shape fills the frame,
+    // trimmed evenly from the centre, so upload banners at 3000 x 1500 to show them whole.
+    var shape = { d: 2 };
     bannerShape(banner, shape);
     try { localStorage.setItem("ss.bannerRatio", JSON.stringify(shape)); } catch (e) { /* private mode */ }
     banner.classList.remove("is-fallback");
