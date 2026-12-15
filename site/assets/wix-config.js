@@ -29,6 +29,11 @@ window.SS_WIX = {
      picture for Google / screen readers). Shown in the CMS as "Home Banners". */
   bannersCollection: "HomeBanners",
 
+  /* ID of the Wix CMS collection with the homepage lookbook ("Tradition, rewritten").
+     One row: Heading (the title; *word* = italic) and Products (pick any products from the store,
+     in the order they should show; the first 5 are used). Shown in the CMS as "Homepage Lookbook". */
+  lookbookCollection: "Lookbook",
+
   /* ID of the Wix CMS collection with the menu bar items shown after "Collection" (also in the
      mobile menu). One row per item: Title (the words shown), Category (a Wix Stores category name,
      e.g. New Drops) or Link (e.g. /about), Sort Order, Show. No rows = the built-in menu. */

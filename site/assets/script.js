@@ -343,7 +343,15 @@
       })
     : Promise.resolve([]);
 
-  Promise.all([source, contentP, bridesP, bannersP]).then(function (r) { applySiteContent(r[0], r[1]); applyBanners(r[3]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
+  // Homepage lookbook from the Wix CMS "Homepage Lookbook" table (its heading and hand-picked products)
+  var lookbookP = W && W.loadLookbook && $("[data-cms-section='lookbook']")
+    ? W.loadLookbook((window.SS_WIX || {}).lookbookCollection).catch(function (e) {
+        console.warn("[Sanjh Shringar] Lookbook unavailable:", e.message);
+        return null;
+      })
+    : Promise.resolve(null);
+  var lookbookCMS = null;
+  Promise.all([source, contentP, bridesP, bannersP, lookbookP]).then(function (r) { lookbookCMS = r[4]; applySiteContent(r[0], r[1]); applyBanners(r[3]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
 
   /* Navbar colour follows the banner on screen: its background takes the picture's most common colour,
      and its words and icons take the opposite colour family (hue turned 180°), made light or dark
@@ -656,8 +664,16 @@
     });
 
     // Product lists: their "Homepage …" category, else their collection; the section hides only if both are empty
+    // Lookbook: heading and products picked in the CMS "Homepage Lookbook" table, when it has them
+    var lbSec = $("[data-cms-section='lookbook']");
+    if (lbSec && lookbookCMS && lookbookCMS.title) {
+      var lbH = $(".x-h2", lbSec); if (lbH) lbH.innerHTML = md(lookbookCMS.title);
+    }
     $$("[data-home-list]").forEach(function (box) {
-      var list = P.filter(function (p) { return inCat(p, box.getAttribute("data-home-list")); });
+      var picked = lbSec && lbSec.contains(box) && lookbookCMS ? lookbookCMS.productIds.map(function (id) {
+        return P.filter(function (p) { return p.id === id; })[0];
+      }).filter(Boolean) : [];
+      var list = picked.length ? picked : P.filter(function (p) { return inCat(p, box.getAttribute("data-home-list")); });
       if (!list.length) list = P.filter(function (p) { return inColl(p, box.getAttribute("data-home-fallback")); });
       list = list.slice(0, countFor(box, C));
       box.removeAttribute("aria-busy");
