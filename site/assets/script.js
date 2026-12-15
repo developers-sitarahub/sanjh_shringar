@@ -335,9 +335,9 @@
 
   Promise.all([source, contentP, bridesP, bannersP]).then(function (r) { applySiteContent(r[0], r[1]); applyBanners(r[3]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
 
-  /* Banner slider: one slide per "Home Banners" row. It moves on by itself every few seconds
+  /* Banner slider: one slide per "Home Banners" row. It moves on by itself every 3 seconds
      (not while the mouse is over it, something in it has focus, or the visitor prefers less motion),
-     swipes on phones, and has arrows on computers and dots to jump to a banner. The frame is 2:1
+     swipes on phones, and has dots to jump to a banner. The frame is 2:1
      (3000 x 1500 px) on computers and phones alike. No rows = the single banner. */
   function applyBanners(list) {
     var banner = $(".x-banner");
@@ -360,9 +360,7 @@
     var wrap = document.createElement("div");
     wrap.className = "x-slider";
     wrap.innerHTML = '<div class="x-slider__track">' + slides + "</div>" + (n > 1
-      ? '<button type="button" class="x-slider__nav x-slider__nav--prev" aria-label="Previous banner"><svg class="icon"><use href="#i-left"/></svg></button>' +
-        '<button type="button" class="x-slider__nav x-slider__nav--next" aria-label="Next banner"><svg class="icon"><use href="#i-right"/></svg></button>' +
-        '<div class="x-slider__dots">' + list.map(function (b, i) {
+      ? '<div class="x-slider__dots">' + list.map(function (b, i) {
           return '<button type="button" aria-label="Show banner ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : "") + "></button>";
         }).join("") + "</div>"
       : "");
@@ -387,15 +385,13 @@
     function play() {
       clearInterval(timer);
       if (calm) return;
-      timer = setInterval(function () { if (!hover && !focus && !document.hidden) go(cur() + 1); }, 5000);
+      timer = setInterval(function () { if (!hover && !focus && !document.hidden) go(cur() + 1); }, 3000); // next banner every 3 seconds
     }
     var ticking = false;
     track.addEventListener("scroll", function () {
       if (ticking) return; ticking = true;
       requestAnimationFrame(function () { ticking = false; mark(); });
     }, { passive: true });
-    $(".x-slider__nav--prev", wrap).addEventListener("click", function () { go(cur() - 1); play(); });
-    $(".x-slider__nav--next", wrap).addEventListener("click", function () { go(cur() + 1); play(); });
     dots.forEach(function (d, i) { d.addEventListener("click", function () { go(i); play(); }); });
     track.addEventListener("touchstart", play, { passive: true }); // a swipe restarts the wait
     wrap.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") hover = true; });
