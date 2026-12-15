@@ -87,6 +87,9 @@
 
 <!-- ============ HEADER ============ -->
 <header class="header">
+  <!-- Homepage: put on the remembered colour of the first banner before the page is drawn, so the bar
+       doesn't start white and then fade (script.js saves it as "ss.navTintFirst"). -->
+  <script>(function(){try{var p=location.pathname;if(p!=="/"&&p!=="/index.html")return;var t=JSON.parse(localStorage.getItem("ss.navTintFirst")||"null");if(!t||!t.bg)return;var h=document.currentScript.parentNode;h.classList.add("is-tinted");if(t.dark)h.classList.add("is-tint-dark");h.style.setProperty("--nav-bg",t.bg);h.style.setProperty("--nav-fg",t.fg);h.style.setProperty("--nav-line",t.line);h.style.setProperty("--nav-soft",t.soft)}catch(e){}})();</script>
   <div class="container header__bar">
     <div class="header__left">
       <button class="icon-btn menu-toggle" data-open-drawer aria-label="Open menu" aria-controls="drawer"><svg class="icon"><use href="#i-menu"/></svg></button>

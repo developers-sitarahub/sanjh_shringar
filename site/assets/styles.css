@@ -7,7 +7,7 @@
 :root {
   /* Palette — Modern Festive: blush white, rani pink, plum ink (no gold).
      (Variable names kept from the first theme so every rule re-themes at once.) */
-  --ivory: #FFF8FA;
+  --ivory: #FFEED9;         /* site background: warm peach cream (was blush white #FFF8FA) */
   --cream: #FCEEF3;
   --sand: #F3E4EA;
   --blush: #FBE6EE;
@@ -153,7 +153,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 
 .header {
   position: sticky; top: 0; z-index: 50;
-  background: rgba(255, 248, 250, .94);
+  background: rgba(255, 238, 217, .94); /* the site background, #FFEED9 */
   backdrop-filter: saturate(140%) blur(10px);
   -webkit-backdrop-filter: saturate(140%) blur(10px);
   border-bottom: 1px solid var(--border); /* always divides the header from the page */

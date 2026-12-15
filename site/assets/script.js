@@ -349,10 +349,29 @@
      and its words and icons take the opposite colour family (hue turned 180°), made light or dark
      enough to read clearly (at least 4.5 : 1 contrast). Back to the usual white bar once the banner
      scrolls out of view. */
-  var tintCache = {};
+  var tintCache = {}, savedTints = {};
+  // Each banner's colour is remembered in the browser ("ss.navTints"), so on the next visit or refresh
+  // the bar is in colour straight away. It is still worked out again quietly and re-saved each visit.
+  try { savedTints = JSON.parse(localStorage.getItem("ss.navTints") || "{}") || {}; } catch (e) { /* private mode */ }
+  function saveTints(keep) {
+    var out = {};
+    keep.forEach(function (src) { if (savedTints[src]) out[src] = savedTints[src]; }); // only today's banners
+    try { localStorage.setItem("ss.navTints", JSON.stringify(out)); } catch (e) { /* private mode */ }
+  }
   function bannerTint(src) {
     if (tintCache[src]) return tintCache[src];
-    tintCache[src] = new Promise(function (ok) {
+    var fresh = measureTint(src).then(function (t) {
+      if (t) savedTints[src] = t;
+      return t || savedTints[src] || null;
+    });
+    tintCache[src] = savedTints[src] ? Promise.resolve(savedTints[src]) : fresh;
+    if (savedTints[src]) fresh.then(function (t) { // the remembered colour is shown at once; correct it if the picture changed
+      if (t && JSON.stringify(t) !== JSON.stringify(tintCache.shown || {}) && navTint.want === src) { navTint.t = t; paintNav(); }
+    });
+    return tintCache[src];
+  }
+  function measureTint(src) {
+    return new Promise(function (ok) {
       var im = new Image();
       im.crossOrigin = "anonymous";
       im.onload = function () {
@@ -374,7 +393,6 @@
       im.onerror = function () { ok(null); };
       im.src = src.replace(/\/w_\d+,h_\d+/, "/w_48,h_24"); // a tiny copy is enough to find the colour
     });
-    return tintCache[src];
   }
   function lum(rgb) {
     var v = rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
@@ -405,13 +423,13 @@
     var css = function (c, a) { return "rgba(" + c.join(",") + "," + (a == null ? 1 : a) + ")"; };
     return { bg: css(bg), fg: css(fg), line: css(fg, 0.22), soft: css(fg, 0.12), dark: dark };
   }
-  var navTint = { on: false, t: null };
+  var navTint = { on: !!(document.querySelector(".x-banner") && window.scrollY < 40), t: null }; // the page opens on the banner
   function paintNav() {
     var hd = $(".header"); if (!hd) return;
     var t = navTint.on && navTint.t;
     hd.classList.toggle("is-tinted", !!t);
     hd.classList.toggle("is-tint-dark", !!(t && t.dark));
-    if (t) { hd.style.setProperty("--nav-bg", t.bg); hd.style.setProperty("--nav-fg", t.fg); hd.style.setProperty("--nav-line", t.line); hd.style.setProperty("--nav-soft", t.soft); }
+    if (t) { tintCache.shown = t; hd.style.setProperty("--nav-bg", t.bg); hd.style.setProperty("--nav-fg", t.fg); hd.style.setProperty("--nav-line", t.line); hd.style.setProperty("--nav-soft", t.soft); }
   }
   function tintNavFor(src) {
     if (!src) return;
@@ -460,6 +478,11 @@
     watchBannerForTint(banner);
     tintNavFor(list[0].src);
     list.slice(1).forEach(function (b) { bannerTint(b.src); }); // work out the other slides' colours ahead of time
+    Promise.all(list.map(function (b) { return bannerTint(b.src); })).then(function () {
+      saveTints(list.map(function (b) { return b.src; }));
+      // The first banner's colour, for the header to put on before the page is first drawn (header.html)
+      try { localStorage.setItem("ss.navTintFirst", JSON.stringify(savedTints[list[0].src] || null)); } catch (e) { /* private mode */ }
+    });
     if (n < 2) return;
 
     var track = $(".x-slider__track", wrap), dots = $$(".x-slider__dots button", wrap);
