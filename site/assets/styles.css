@@ -382,10 +382,16 @@ ul { margin: 0; padding: 0; list-style: none; }
   position: fixed; right: 20px; bottom: 20px; z-index: 60; display: inline-flex; align-items: center; gap: 10px;
   min-height: 56px; padding: 0 22px 0 18px; border-radius: var(--radius-pill); background: #1F7A4D; color: #fff;
   box-shadow: 0 14px 30px -10px rgba(31, 122, 77, .6); font-weight: 600; font-size: var(--fs-sm);
-  transition: transform var(--dur) var(--ease);
+  transition: transform var(--dur) var(--ease), padding .3s var(--ease), gap .3s var(--ease);
 }
 .concierge:hover { transform: translateY(-2px); }
-.concierge .icon { width: 24px; height: 24px; }
+.concierge .icon { width: 24px; height: 24px; flex: none; }
+.concierge span { max-width: 12em; overflow: hidden; white-space: nowrap; transition: max-width .3s var(--ease), opacity .2s var(--ease); }
+/* After scrolling down a little, only the WhatsApp sign stays (a round button); back at the top the words return */
+.concierge.is-compact, body.pdp-page .concierge { padding: 0 16px; gap: 0; }
+.concierge.is-compact span, body.pdp-page .concierge span { max-width: 0; opacity: 0; }
+/* (product pages: always just the sign, so it never covers "Add to bag") */
+@media (prefers-reduced-motion: reduce) { .concierge, .concierge span { transition: none; } }
 @media (max-width: 560px) { .concierge span { display: none; } .concierge { padding: 0; width: 56px; justify-content: center; } }
 
 /* Toast */
@@ -1299,8 +1305,6 @@ fieldset { min-width: 0; max-width: 100%; }
 @media (min-width: 961px) and (max-width: 1180px) { .pdp { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
 .qty-row .btn--primary { flex: 1 1 120px; }
 @media (max-width: 480px) { .date-check input[type="date"] { flex: 0 0 auto; width: 100%; } }
-/* Phones/tablets: the product page has its own "Ask a stylist" button; the floating chat bubble only covered content */
-@media (max-width: 960px) { body.pdp-page .concierge { display: none; } }
 
 /* Footer on small laptops: brand on its own row, three link columns below (no mid-word wrapping) */
 @media (min-width: 901px) and (max-width: 1180px) {
@@ -1308,8 +1312,6 @@ fieldset { min-width: 0; max-width: 100%; }
   .footer__brand { grid-column: 1 / -1; }
 }
 .footer a[href^="mailto:"] { overflow-wrap: anywhere; }
-/* Product page has its own "Ask a stylist" button, so the floating chat bubble is hidden there at every size */
-body.pdp-page .concierge { display: none; }
 .buy__secondary .btn { padding-inline: 14px; letter-spacing: .08em; }
 /* Phones: quantity | Add to bag | heart on one tidy row */
 @media (max-width: 480px) {

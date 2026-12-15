@@ -325,6 +325,16 @@
     : Promise.resolve([]);
 
   Promise.all([source, contentP]).then(function (r) { boot(r[0], r[1]); });
+  // Floating WhatsApp button: words at the top of the page, only the WhatsApp sign once scrolled
+  (function () {
+    var btn = $(".concierge");
+    if (!btn) return;
+    var ticking = false;
+    function update() { ticking = false; btn.classList.toggle("is-compact", (window.scrollY || 0) > 80); }
+    window.addEventListener("scroll", function () { if (!ticking) { ticking = true; requestAnimationFrame(update); } }, { passive: true });
+    update();
+  })();
+
   // Homepage banners from the Wix CMS "Home Banners" table (they slide one after another)
   var bannersP = W && W.loadBanners && $(".x-banner")
     ? W.loadBanners((window.SS_WIX || {}).bannersCollection).catch(function (e) {
