@@ -544,6 +544,63 @@
       });
   }
 
+  /* ---------- Product Details (CMS collection "Product Details", one row per product) ----------
+     Product = reference to the Stores product; Product Details = rich text (bold, italic, underline,
+     lists, links kept). Other columns are not used: shared panels are the products' Info Sections.
+     Returns { forProduct(id) -> html or "" }. */
+  function loadProductDetails(collectionId) { return cached("loadProductDetails:" + collectionId, function () { return loadProductDetailsLive(collectionId); }); }
+  function loadProductDetailsLive(collectionId) {
+    if (!collectionId) return Promise.resolve({});
+    return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 1000 } } } })
+      .then(function (r) {
+        var out = {};
+        ((r && r.dataItems) || []).forEach(function (it) {
+          var d = it.data || {}, f = {};
+          Object.keys(d).forEach(function (k) { f[norm(k)] = d[k]; });
+          var ref = f.product || f.productid;
+          var id = String(ref && typeof ref === "object" ? (ref._id || ref.id || "") : (ref || ""));
+          var v = f.productdetails != null ? f.productdetails : f.detailscraftsmanship;
+          if (v && typeof v === "object") v = v.html || v.text || "";
+          v = String(v || "");
+          if (!/<[a-z][\s\S]*>/i.test(v)) v = v.split(/\n+/).map(function (t) { return t.trim(); }).filter(Boolean)
+            .map(function (t) { return "<p>" + t.replace(/&/g, "&amp;").replace(/</g, "&lt;") + "</p>"; }).join("");
+          var html = richHtml(v);
+          if (id && html) out[id] = html;
+        });
+        return out;
+      });
+  }
+
+  /* ---------- Homepage banners (CMS collection "Home Banners") ----------
+     One row per banner: Image, Link, Sort Order (1, 2, 3 ... lowest first), Show (untick to hide),
+     Title (describes the picture). Returns [{ src, srcset, ratio, link, title }] in order. */
+  function loadBanners(collectionId) { return cached("loadBanners:" + collectionId, function () { return loadBannersLive(collectionId); }); }
+  function loadBannersLive(collectionId) {
+    if (!collectionId) return Promise.resolve([]);
+    return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 20 } } } })
+      .then(function (r) {
+        return ((r && r.dataItems) || []).map(function (it, idx) {
+          var d = it.data || {}, f = {};
+          Object.keys(d).forEach(function (k) { f[norm(k)] = d[k]; });
+          var pic = f.image || f.banner || f.photo;
+          var ratio = ratioOf(pic) || 2, link = f.link || f.url || "";
+          if (link && typeof link === "object") link = link.url || link.href || "";
+          link = String(link || "").trim();
+          if (link && !/^(\/|https?:\/\/)/i.test(link)) link = "";
+          var show = f.show != null ? f.show : f.visible;
+          var order = Number(f.sortorder);
+          var src = function (w) { return img(pic, w, Math.round(w / ratio), "fill"); };
+          return {
+            src: src(1600), srcset: [800, 1200, 1600, 2400].map(function (w) { return src(w) + " " + w + "w"; }).join(", "),
+            ratio: ratio, link: link, title: String(f.title || "").trim(), has: !!rawMedia(pic),
+            show: show == null || show === "" || show === true, order: isNaN(order) || f.sortorder === "" || f.sortorder == null ? Infinity : order, idx: idx
+          };
+        }).filter(function (b) { return b.show && b.has; })
+          .sort(function (a, b) { return a.order - b.order || a.idx - b.idx; })
+          .map(function (b) { return { src: b.src, srcset: b.srcset, ratio: b.ratio, link: b.link, title: b.title }; });
+      });
+  }
+
   /* ---------- Menu bar items (CMS collection "Navbar") ----------
      Fields: Title, Category (Wix Stores category name), Link (used when there's no Category),
      Sort Order, Show. Returns [{ label, category, link }] in order, hidden rows left out. */
@@ -1283,7 +1340,7 @@
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
-    loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar,
+    loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar, loadBanners: loadBanners, loadProductDetails: loadProductDetails,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, captchaBox: captchaBox, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, checkoutFor: checkoutFor, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };

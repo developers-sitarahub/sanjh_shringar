@@ -325,7 +325,89 @@
     : Promise.resolve([]);
 
   Promise.all([source, contentP]).then(function (r) { boot(r[0], r[1]); });
-  Promise.all([source, contentP, bridesP]).then(function (r) { applySiteContent(r[0], r[1]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
+  // Homepage banners from the Wix CMS "Home Banners" table (they slide one after another)
+  var bannersP = W && W.loadBanners && $(".x-banner")
+    ? W.loadBanners((window.SS_WIX || {}).bannersCollection).catch(function (e) {
+        console.warn("[Sanjh Shringar] Home banners unavailable:", e.message);
+        return [];
+      })
+    : Promise.resolve([]);
+
+  Promise.all([source, contentP, bridesP, bannersP]).then(function (r) { applySiteContent(r[0], r[1]); applyBanners(r[3]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
+
+  /* Banner slider: one slide per "Home Banners" row. It moves on by itself every few seconds
+     (not while the mouse is over it, something in it has focus, or the visitor prefers less motion),
+     swipes on phones, and has arrows on computers and dots to jump to a banner. The frame takes the
+     first banner's shape, so banners of the same size show whole. No rows = the single banner. */
+  function applyBanners(list) {
+    var banner = $(".x-banner");
+    if (!banner || !list || !list.length) return;
+    var shape = { d: list[0].ratio };
+    bannerShape(banner, shape);
+    try { localStorage.setItem("ss.bannerRatio", JSON.stringify(shape)); } catch (e) { /* private mode */ }
+    banner.classList.remove("is-fallback");
+    var n = list.length, old = $(".x-banner__link", banner);
+    var heading = (($(".x-banner__title", banner) || {}).textContent || "").replace(/\s+/g, " ").trim();
+    var slides = list.map(function (b, i) {
+      var alt = b.title || (i === 0 ? heading : "");
+      return '<a class="x-slide x-banner__link" href="' + esc(b.link || "/shop?c=bridal") + '"' +
+        (n > 1 ? ' aria-label="Banner ' + (i + 1) + " of " + n + (alt ? ": " + esc(alt) : "") + '"' : "") + ">" +
+        '<picture><img alt="' + esc(alt) + '" src="' + esc(b.src) + '" srcset="' + esc(b.srcset) + '" sizes="100vw" decoding="async"' +
+        (i === 0 ? ' fetchpriority="high"' : ' fetchpriority="low"') + "></picture></a>";
+    }).join("");
+    var wrap = document.createElement("div");
+    wrap.className = "x-slider";
+    wrap.innerHTML = '<div class="x-slider__track">' + slides + "</div>" + (n > 1
+      ? '<button type="button" class="x-slider__nav x-slider__nav--prev" aria-label="Previous banner"><svg class="icon"><use href="#i-left"/></svg></button>' +
+        '<button type="button" class="x-slider__nav x-slider__nav--next" aria-label="Next banner"><svg class="icon"><use href="#i-right"/></svg></button>' +
+        '<div class="x-slider__dots">' + list.map(function (b, i) {
+          return '<button type="button" aria-label="Show banner ' + (i + 1) + '"' + (i === 0 ? ' aria-current="true"' : "") + "></button>";
+        }).join("") + "</div>"
+      : "");
+    if (old) old.parentNode.replaceChild(wrap, old); else banner.insertBefore(wrap, banner.firstChild);
+    markLoaded();
+    if (n < 2) return;
+
+    var track = $(".x-slider__track", wrap), dots = $$(".x-slider__dots button", wrap);
+    var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var hover = false, focus = false, timer = null, at = 0;
+    var cur = function () { return Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); };
+    function go(k) {
+      k = (k + n) % n;
+      track.scrollTo({ left: k * track.clientWidth, behavior: calm ? "auto" : "smooth" });
+    }
+    function mark() {
+      var k = Math.min(n - 1, Math.max(0, cur()));
+      if (k === at) return;
+      at = k;
+      dots.forEach(function (d, i) { if (i === k) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
+    }
+    function play() {
+      clearInterval(timer);
+      if (calm) return;
+      timer = setInterval(function () { if (!hover && !focus && !document.hidden) go(cur() + 1); }, 5000);
+    }
+    var ticking = false;
+    track.addEventListener("scroll", function () {
+      if (ticking) return; ticking = true;
+      requestAnimationFrame(function () { ticking = false; mark(); });
+    }, { passive: true });
+    $(".x-slider__nav--prev", wrap).addEventListener("click", function () { go(cur() - 1); play(); });
+    $(".x-slider__nav--next", wrap).addEventListener("click", function () { go(cur() + 1); play(); });
+    dots.forEach(function (d, i) { d.addEventListener("click", function () { go(i); play(); }); });
+    track.addEventListener("touchstart", play, { passive: true }); // a swipe restarts the wait
+    wrap.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") hover = true; });
+    wrap.addEventListener("pointerleave", function () { hover = false; });
+    wrap.addEventListener("focusin", function () { focus = true; });
+    wrap.addEventListener("focusout", function (e) { if (!wrap.contains(e.relatedTarget)) focus = false; });
+    // Keep the same banner in view when the window changes size
+    var rz;
+    window.addEventListener("resize", function () {
+      clearTimeout(rz);
+      rz = setTimeout(function () { track.scrollTo({ left: at * track.clientWidth, behavior: "auto" }); }, 120);
+    });
+    play();
+  }
 
   // "<section>.count" in Homepage Content: how many items a homepage section shows
   function countFor(el, C) {
@@ -1710,9 +1792,23 @@
             return base ? Object.assign({}, base, full, { cols: base.cols.length ? base.cols : full.cols }) : full;
           }).catch(function () { return base || null; })
         : Promise.resolve(base || null);
-      // Panels below the photos come from the product itself in Wix: its Info Sections, then any
-      // bold heading in its description
-      pdpP.then(renderPdp);
+      // Panels below the photos: the product's "Product Details" row from the Wix CMS always comes
+      // first (rich text), then its Info Sections (Customisation, Shipping & delivery, Care…), then any
+      // bold heading in its description that those don't cover
+      var detailsP = LIVE && W.loadProductDetails
+        ? W.loadProductDetails((window.SS_WIX || {}).detailsCollection).catch(function (e) {
+            console.warn("[Sanjh Shringar] Product Details unavailable:", e.message); return {};
+          })
+        : Promise.resolve({});
+      Promise.all([pdpP, detailsP]).then(function (r) {
+        var prod = r[0], html = prod && r[1] && r[1][prod.id];
+        if (html) {
+          var tmp = document.createElement("div"); tmp.innerHTML = html;
+          prod.sections = [{ title: "Product Details", html: html, blocks: [{ title: "", text: tmp.textContent }] }]
+            .concat((prod.sections || []).filter(function (s) { return !/^product\s*details?\b/i.test(String(s.title || "").trim()); }));
+        }
+        renderPdp(prod);
+      });
     }
 
     // Description: short preview with "View more" (Wix bold headings become labelled lines)

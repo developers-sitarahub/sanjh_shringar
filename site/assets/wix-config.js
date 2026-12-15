@@ -19,6 +19,16 @@ window.SS_WIX = {
      One row per reel: Reel Link, Sort Order, Show. Shown in the CMS as "Reels". */
   reelsCollection: "Reels",
 
+  /* ID of the Wix CMS collection with each product's own details (one row per product: Product =
+     the product, Product Details = rich text). Shown first among the dropdowns below the photos.
+     Shown in the CMS as "Product Details". */
+  detailsCollection: "ProductDetails",
+
+  /* ID of the Wix CMS collection with the homepage banners (they slide one after another).
+     One row per banner: Image, Link (where a click goes), Sort Order, Show, Title (describes the
+     picture for Google / screen readers). Shown in the CMS as "Home Banners". */
+  bannersCollection: "HomeBanners",
+
   /* ID of the Wix CMS collection with the menu bar items shown after "Collection" (also in the
      mobile menu). One row per item: Title (the words shown), Category (a Wix Stores category name,
      e.g. New Drops) or Link (e.g. /about), Sort Order, Show. No rows = the built-in menu. */
