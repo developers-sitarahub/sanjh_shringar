@@ -2275,3 +2275,17 @@ body.checkout-page .co-foot { margin-top: 48px; flex-shrink: 0; }
 /* Home banner in its own shape: the frame matches the banner picture (set from Wix), on every screen,
    so the whole picture shows and nothing is cut. */
 .x-banner.has-ratio:not(.is-fallback) picture { aspect-ratio: var(--banner-r); }
+
+/* ---------- Navbar takes the colour of the homepage banner on screen (set by script.js) ----------
+   Background = the banner's most common colour; words and icons = the opposite colour family. */
+.header.is-tinted { background: var(--nav-bg); border-color: var(--nav-line); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.header.is-tinted :is(.logo, .nav__link, .icon-btn, .nav__link:hover, .nav__link[aria-current="page"]) { color: var(--nav-fg); }
+.header.is-tinted .nav { border-color: var(--nav-line); }
+.header.is-tinted .icon-btn:hover { background: var(--nav-soft); }
+.header.is-tinted .hsearch { background: var(--nav-soft); border-color: var(--nav-line); color: var(--nav-fg); }
+.header.is-tinted .hsearch:hover, .header.is-tinted .hsearch:focus-within { border-color: var(--nav-fg); }
+.header.is-tinted .hsearch input, .header.is-tinted .hsearch input::placeholder { color: var(--nav-fg); }
+.header.is-tinted .hsearch__list :is(a, .hsearch__group) { color: var(--ink); }
+.header.is-tint-dark .logo__img--dark { display: none; }
+.header.is-tint-dark .logo__img--light { display: block; }
+.header.is-tinted .nav__link::after { background: currentColor; }

@@ -345,8 +345,89 @@
 
   Promise.all([source, contentP, bridesP, bannersP]).then(function (r) { applySiteContent(r[0], r[1]); applyBanners(r[3]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
 
+  /* Navbar colour follows the banner on screen: its background takes the picture's most common colour,
+     and its words and icons take the opposite colour family (hue turned 180°), made light or dark
+     enough to read clearly (at least 4.5 : 1 contrast). Back to the usual white bar once the banner
+     scrolls out of view. */
+  var tintCache = {};
+  function bannerTint(src) {
+    if (tintCache[src]) return tintCache[src];
+    tintCache[src] = new Promise(function (ok) {
+      var im = new Image();
+      im.crossOrigin = "anonymous";
+      im.onload = function () {
+        try {
+          var w = 48, h = 24, c = document.createElement("canvas");
+          c.width = w; c.height = h;
+          var x = c.getContext("2d", { willReadFrequently: true });
+          x.drawImage(im, 0, 0, w, h);
+          var d = x.getImageData(0, 0, w, h).data, bins = {}, best = null;
+          for (var i = 0; i < d.length; i += 4) { // group pixels into 512 colour bins, take the fullest
+            var k = (d[i] >> 5) + "," + (d[i + 1] >> 5) + "," + (d[i + 2] >> 5);
+            var b = bins[k] || (bins[k] = { n: 0, r: 0, g: 0, b: 0 });
+            b.n++; b.r += d[i]; b.g += d[i + 1]; b.b += d[i + 2];
+            if (!best || b.n > best.n) best = b;
+          }
+          ok(tintFrom([best.r / best.n, best.g / best.n, best.b / best.n]));
+        } catch (e) { ok(null); }
+      };
+      im.onerror = function () { ok(null); };
+      im.src = src.replace(/\/w_\d+,h_\d+/, "/w_48,h_24"); // a tiny copy is enough to find the colour
+    });
+    return tintCache[src];
+  }
+  function lum(rgb) {
+    var v = rgb.map(function (c) { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); });
+    return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+  }
+  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function rgbToHsl(c) {
+    var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, h = 0, s = 0;
+    if (mx !== mn) {
+      var dd = mx - mn; s = l > 0.5 ? dd / (2 - mx - mn) : dd / (mx + mn);
+      h = mx === r ? (g - b) / dd + (g < b ? 6 : 0) : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4; h *= 60;
+    }
+    return [h, s, l];
+  }
+  function hslToRgb(h, s, l) {
+    var f = function (n) { var k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+    return [f(0), f(8), f(4)];
+  }
+  function tintFrom(bg) {
+    bg = bg.map(Math.round);
+    var hsl = rgbToHsl(bg), hue = (hsl[0] + 180) % 360, sat = Math.min(0.55, Math.max(0.25, hsl[1])); // the opposite colour family
+    var dark = lum(bg) < 0.18, fg = null;
+    for (var step = 0; step <= 40; step++) { // walk the opposite colour lighter (or darker) until it reads clearly
+      var cand = hslToRgb(hue, sat, dark ? 0.6 + step * 0.01 : 0.4 - step * 0.01);
+      if (contrast(bg, cand) >= 4.5) { fg = cand; break; }
+    }
+    if (!fg) fg = dark ? [255, 255, 255] : [20, 20, 20];
+    var css = function (c, a) { return "rgba(" + c.join(",") + "," + (a == null ? 1 : a) + ")"; };
+    return { bg: css(bg), fg: css(fg), line: css(fg, 0.22), soft: css(fg, 0.12), dark: dark };
+  }
+  var navTint = { on: false, t: null };
+  function paintNav() {
+    var hd = $(".header"); if (!hd) return;
+    var t = navTint.on && navTint.t;
+    hd.classList.toggle("is-tinted", !!t);
+    hd.classList.toggle("is-tint-dark", !!(t && t.dark));
+    if (t) { hd.style.setProperty("--nav-bg", t.bg); hd.style.setProperty("--nav-fg", t.fg); hd.style.setProperty("--nav-line", t.line); hd.style.setProperty("--nav-soft", t.soft); }
+  }
+  function tintNavFor(src) {
+    if (!src) return;
+    navTint.want = src;
+    bannerTint(src).then(function (t) { if (navTint.want === src) { navTint.t = t; paintNav(); } });
+  }
+  function watchBannerForTint(banner) {
+    if (!("IntersectionObserver" in window)) { navTint.on = true; paintNav(); return; }
+    var hd = $(".header"), io = new IntersectionObserver(function (es) {
+      navTint.on = es[0].isIntersecting; paintNav();
+    }, { rootMargin: "-" + ((hd && hd.offsetHeight) || 110) + "px 0px 0px 0px" }); // "in view" = still showing below the bar
+    io.observe(banner);
+  }
+
   /* Banner slider: one slide per "Home Banners" row. It moves on by itself every 3 seconds
-     (not while the mouse is over it, something in it has focus, or the visitor prefers less motion),
+     in an endless loop (not while someone is tabbing through it, or the visitor prefers less motion),
      swipes on phones, and has dots to jump to a banner. The frame is 2:1
      (3000 x 1500 px) on computers and phones alike. No rows = the single banner. */
   function applyBanners(list) {
@@ -376,43 +457,55 @@
       : "");
     if (old) old.parentNode.replaceChild(wrap, old); else banner.insertBefore(wrap, banner.firstChild);
     markLoaded();
+    watchBannerForTint(banner);
+    tintNavFor(list[0].src);
+    list.slice(1).forEach(function (b) { bannerTint(b.src); }); // work out the other slides' colours ahead of time
     if (n < 2) return;
 
     var track = $(".x-slider__track", wrap), dots = $$(".x-slider__dots button", wrap);
+    // Endless loop: a copy of the first banner sits after the last one. The slider moves on to that
+    // copy, then quietly jumps back to the real first banner, so it never rewinds through the others.
+    var twin = track.firstElementChild.cloneNode(true);
+    twin.setAttribute("aria-hidden", "true"); twin.setAttribute("tabindex", "-1"); twin.removeAttribute("aria-label");
+    $("img", twin).removeAttribute("fetchpriority");
+    track.appendChild(twin);
     var calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var hover = false, focus = false, timer = null, at = 0;
+    var focus = false, timer = null, at = 0;
     var cur = function () { return Math.round(track.scrollLeft / Math.max(1, track.clientWidth)); };
+    function wrapAround() { if (cur() >= n) track.scrollTo({ left: 0, behavior: "auto" }); }
     function go(k) {
-      k = (k + n) % n;
+      wrapAround();
+      k = Math.max(0, Math.min(n, k));
       track.scrollTo({ left: k * track.clientWidth, behavior: calm ? "auto" : "smooth" });
     }
     function mark() {
-      var k = Math.min(n - 1, Math.max(0, cur()));
+      var k = cur() % n;
       if (k === at) return;
       at = k;
+      tintNavFor(list[k].src);
       dots.forEach(function (d, i) { if (i === k) d.setAttribute("aria-current", "true"); else d.removeAttribute("aria-current"); });
     }
     function play() {
       clearInterval(timer);
       if (calm) return;
-      timer = setInterval(function () { if (!hover && !focus && !document.hidden) go(cur() + 1); }, 3000); // next banner every 3 seconds
+      timer = setInterval(function () { if (!focus && !document.hidden) go(cur() + 1); }, 3000); // next banner every 3 seconds, mouse over it or not
     }
-    var ticking = false;
+    var ticking = false, settle;
     track.addEventListener("scroll", function () {
+      clearTimeout(settle); settle = setTimeout(wrapAround, 150); // once the slide has come to rest on the copy, jump back
       if (ticking) return; ticking = true;
       requestAnimationFrame(function () { ticking = false; mark(); });
     }, { passive: true });
     dots.forEach(function (d, i) { d.addEventListener("click", function () { go(i); play(); }); });
     track.addEventListener("touchstart", play, { passive: true }); // a swipe restarts the wait
-    wrap.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") hover = true; });
-    wrap.addEventListener("pointerleave", function () { hover = false; });
-    wrap.addEventListener("focusin", function () { focus = true; });
+    // Pauses only while someone is moving through it with the keyboard (Tab), not for a mouse click
+    wrap.addEventListener("focusin", function (e) { focus = !!(e.target.matches && e.target.matches(":focus-visible")); });
     wrap.addEventListener("focusout", function (e) { if (!wrap.contains(e.relatedTarget)) focus = false; });
     // Keep the same banner in view when the window changes size
     var rz;
     window.addEventListener("resize", function () {
       clearTimeout(rz);
-      rz = setTimeout(function () { track.scrollTo({ left: at * track.clientWidth, behavior: "auto" }); }, 120);
+      rz = setTimeout(function () { track.scrollTo({ left: at * track.clientWidth, behavior: "auto" }); }, 120); // (at is always a real banner)
     });
     play();
   }
