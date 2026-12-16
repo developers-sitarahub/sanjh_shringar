@@ -437,6 +437,7 @@ ul { margin: 0; padding: 0; list-style: none; }
   .gallery { position: static; grid-template-columns: 1fr; order: 1; }
   .buy { order: 2; }
   .pdp .acc { order: 3; }
+  .pdp .acc__policy { order: 4; }  /* after the details, not above the photos */
   .gallery__thumbs { grid-template-columns: repeat(5, 1fr); order: 2; }
 }
 
@@ -2294,7 +2295,10 @@ body.checkout-page .co-foot { margin-top: 48px; flex-shrink: 0; }
 
 /* ---------- Payment cancelled (/payment-cancelled): one card inside the checkout layout ---------- */
 .paycancel-page .co-foot { display: none; }
-.paycancel { padding: clamp(32px, 6vw, 72px) 0 48px; }
+.paycancel-page > main { display: flex; flex-direction: column; }
+.paycancel { flex: 1; display: flex; align-items: center; padding: 32px 0; }
+.paycancel > .container { width: 100%; }
+@media (min-height: 640px) { .paycancel { padding-bottom: calc(32px + 6vh); } } /* sits a little above the true middle, where the eye expects it */
 .paycancel__card { max-width: 480px; margin: 0 auto; background: var(--white); border: 1px solid var(--border); border-radius: 14px; padding: 32px 28px 24px; display: grid; gap: 22px; }
 .paycancel__status { display: grid; justify-items: center; gap: 8px; text-align: center; }
 .paycancel__icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; background: rgba(179, 22, 79, .08); color: var(--maroon); margin-bottom: 4px; }
