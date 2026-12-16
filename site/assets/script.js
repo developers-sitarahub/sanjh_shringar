@@ -1162,7 +1162,7 @@
        Like the Wix checkout page, minus its "Delivery method" and "Payment" steps: customer and delivery
        details on the left, the order summary with the promo code on the right, then "Continue to payment"
        opens Razorpay for the checkout's total. */
-    var CO_PAGE = document.body.classList.contains("checkout-page");
+    var CO_PAGE = document.body.classList.contains("checkout-page") && !!document.querySelector("[data-co]"); // not /payment-cancelled, which only shares the look
     function renderAddressStep() {
       var box = $("[data-co-form]"), actions = $("[data-co-actions]");
       if (!box) return;
@@ -2446,7 +2446,7 @@
 
   // Order page (/order). Wix sends the buyer here:
   //   ?orderId=…            after paying            -> the bill
-  //   ?checkout=cancelled   after leaving payment   -> "payment cancelled" summary (recorded in Wix CMS)
+  //   ?checkout=cancelled   (older links) -> moved to /payment-cancelled
   var billEl = $("[data-bill]");
   if (billEl) renderOrderPage(billEl);
 
@@ -2582,7 +2582,11 @@
       });
     });
 
-    if (params.get("checkout") === "cancelled") { showCancelledCheckout(params.get("via") === "bag"); return; }
+    // Older links to the cancelled view: it has its own page now
+    if (params.get("checkout") === "cancelled") {
+      location.replace("/payment-cancelled" + (params.get("via") ? "?via=" + encodeURIComponent(params.get("via")) : ""));
+      return;
+    }
     showOrder();
 
     /* ---------- Paid / pending / cancelled order: the bill ---------- */
@@ -2668,73 +2672,93 @@
       });
     }
 
-    /* ---------- Buyer left Wix payment without paying ---------- */
-    function showCancelledCheckout(viaBag) {
-      var pending = load(W.pendingKey, null);
-      var idP = pending && pending.id ? Promise.resolve(pending.id) : W.getCart().then(function (c) { return c.id; });
-      idP.then(function (id) {
-        if (!id) { fail("No payment in progress", "There's no unfinished checkout on this device. Your bag is ready whenever you are."); return; }
-        return W.getCheckout(id).then(function (k) {
-          if (k.completed) {
-            try { localStorage.removeItem(W.pendingKey); } catch (e) { /* unavailable */ }
-            fail("Your order went through", "This checkout was completed, so your order is placed. Your confirmation email has the bill.");
-            return;
-          }
-          if (!k.items.length) { fail("No payment in progress", "Your bag is empty, so there's nothing waiting to be paid."); return; }
-          var now = new Date(), ref = "SS-" + String(k.id).replace(/-/g, "").slice(0, 8).toUpperCase();
-          var value = k.total || k.subtotal;
-          document.title = "Payment cancelled | Sanjh Shringar";
-          hero({ icon: "#i-x", cancel: true, eyebrow: "Payment cancelled",
-            title: "Your order was <em>not placed</em>.",
-            lead: "No money was taken from your account. Your bag is saved, so you can complete the payment whenever you're ready.",
-            actions: '<button type="button" class="btn btn--primary" data-order-retry><svg class="icon"><use href="#i-shield"/></svg> Try payment again</button>' +
-              '<button type="button" class="btn btn--outline" data-order-bag><svg class="icon"><use href="#i-bag"/></svg> View my bag</button>' +
-              '<p class="order__help">Having trouble paying? <a href="' + WA + "?text=" + encodeURIComponent("Hi Sanjh Shringar, I had trouble paying for my order (ref " + ref + ").") + '">Chat with us on WhatsApp</a></p>' });
-          sheet({
-            cancelled: true, kicker: "Checkout summary", title: "Cancelled",
-            meta: [["Reference", esc(ref)], ["Date", fmtDate(now) + '<span class="bill__muted"> · ' + fmtTime(now) + "</span>"],
-              ["Payment", '<span class="bill__status is-cancel">Not completed</span>']],
-            parties: partiesOf(k), items: k.items,
-            left: stamp("Cancelled", fmtDate(now)) + "<h3>What happens now</h3>" +
-              '<p class="bill__note">Nothing was charged. Your items are still in your bag, but they aren\'t reserved until the payment is complete.</p>',
-            sums: (k.discount || k.shipping || k.tax ? sumLines(k) : "") + '<div class="bill__struck"><dt>Order value</dt><dd>' + money2(value) + "</dd></div>" +
-              '<div class="bill__total is-zero"><dt>Amount charged</dt><dd>' + money2(0) + "</dd></div>",
-            foot: '<p class="bill__thanks">Your bag is <em>waiting for you</em>.</p><p class="bill__muted">Quote reference ' + esc(ref) + " if you contact us. " + esc(location.host) + "</p>"
-          });
-          logCancellation(k, pending, ref, value, viaBag, now);
-        });
-      }).catch(function (e) {
-        if (e && e.status === 404) { fail("No payment in progress", "That checkout has expired. Your bag is ready whenever you are."); return; }
-        fail("We couldn't load your checkout", "Please refresh the page. Nothing was charged.");
-      });
-    }
+  }
 
-    // Register the cancelled attempt in the Wix CMS (once per attempt; a reload doesn't add another row)
-    function logCancellation(k, pending, ref, value, viaBag, now) {
-      var KEY = "ss-cancel-logged", done = load(KEY, []);
-      var attempt = k.id + "@" + (pending && pending.at || "");
-      if (done.indexOf(attempt) > -1) return;
-      var col = (window.SS_WIX || {}).cancellationsCollection;
-      W.recordCancellation(col, {
-        title: ref,
-        reference: ref,
-        checkoutId: k.id,
-        reason: viaBag ? "Went back to the bag from checkout" : "Left the payment page without paying",
-        email: k.email || "",
-        name: k.billTo.name || (k.shipTo && k.shipTo.name) || "",
-        phone: k.billTo.phone || (k.shipTo && k.shipTo.phone) || "",
-        items: k.items.map(function (it) { return it.name + (it.desc.length ? " (" + it.desc.join(", ") + ")" : "") + " × " + it.qty; }).join("; "),
-        itemCount: k.items.reduce(function (s, it) { return s + it.qty; }, 0),
-        amount: value,
-        currency: k.currency || "INR",
-        startedAt: pending && pending.at ? new Date(pending.at).toISOString() : "",
-        cancelledAt: now.toISOString()
-      }).then(function () {
-        done.push(attempt); save(KEY, done.slice(-30));
-      }).catch(function (e) {
-        if (window.console) console.warn("Cancelled payment not recorded in Wix CMS (" + (col || "no collection set") + "):", e && e.message);
-      });
+  /* Payment cancelled (/payment-cancelled): the customer closed the Razorpay window, or left Wix's payment
+     page, without paying (?via=razorpay | bag). One card in the checkout layout: what happened, Retry
+     payment, the items. Each attempt is noted once in the CMS ("Checkout Cancellations"). */
+  var payCancel = $("[data-paycancel]");
+  if (payCancel) renderPaymentCancelled(payCancel);
+
+  function renderPaymentCancelled(root) {
+    var via = new URLSearchParams(location.search).get("via") || "";
+    var card = $("[data-paycancel-card]", root), title = $("[data-paycancel-title]", root), text = $("[data-paycancel-text]", root);
+    var actions = $("[data-paycancel-actions]", root), summary = $("[data-paycancel-summary]", root), retry = $("[data-paycancel-retry]", root);
+    var money = function (n) { return "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); };
+    var wa = $("[data-paycancel-wa]", root);
+    wa.href = WA + "?text=" + encodeURIComponent("Hi Sanjh Shringar, I had trouble paying for my order.");
+    function done(t, msg, showBack) {
+      title.textContent = t; text.textContent = msg; card.removeAttribute("aria-busy");
+      if (showBack) { actions.hidden = false; retry.hidden = true; $(".paycancel__back", root).textContent = "Continue shopping"; $(".paycancel__back", root).href = "/shop"; }
     }
+    if (!W || !W.getCheckout) { done("Payment cancelled", "No money was taken.", true); return; }
+    var pending = load(W.pendingKey, null);
+    var idP = pending && pending.id ? Promise.resolve(pending.id) : W.getCart().then(function (c) { return c.id; });
+    idP.then(function (id) {
+      if (!id) { done("No payment in progress", "There's nothing waiting to be paid. Your bag is ready whenever you are.", true); return; }
+      return W.getCheckout(id).then(function (k) {
+        if (k.completed) {
+          try { localStorage.removeItem(W.pendingKey); } catch (e) { /* unavailable */ }
+          done("Your order went through", "This payment was completed, so your order is placed. Your confirmation email has the bill.", true);
+          return;
+        }
+        if (!k.items.length) { done("No payment in progress", "Your bag is empty, so there's nothing waiting to be paid.", true); return; }
+        var ref = "SS-" + String(k.id).replace(/-/g, "").slice(0, 8).toUpperCase(), value = k.total || k.subtotal;
+        title.textContent = "Payment cancelled";
+        text.textContent = "Your order wasn't placed.";
+        actions.hidden = false;
+        wa.href = WA + "?text=" + encodeURIComponent("Hi Sanjh Shringar, I had trouble paying for my order (ref " + ref + ").");
+        summary.innerHTML =
+          '<ul class="paycancel__items">' + k.items.map(function (it) {
+            return "<li>" + (it.image ? '<img src="' + esc(it.image) + '" alt="" width="44" height="56" loading="lazy">' : "") +
+              "<div><strong>" + esc(it.name) + "</strong><span>" + it.desc.map(esc).concat(it.qty > 1 ? ["Qty " + it.qty] : []).join(" · ") + "</span></div>" +
+              "<b>" + money(it.total) + "</b></li>";
+          }).join("") + "</ul>";
+        summary.hidden = false;
+        card.removeAttribute("aria-busy");
+        noteCancellation(k, pending, ref, value, via);
+      });
+    }).catch(function (e) {
+      if (e && e.status === 404) { done("Payment cancelled", "That checkout has expired. Your bag is ready whenever you are.", true); return; }
+      done("Payment cancelled", "No money was taken. Please refresh the page to see your bag.", true);
+    });
+
+    retry.addEventListener("click", function () {
+      var label = retry.innerHTML;
+      retry.disabled = true; $("span", retry).textContent = "Opening secure payment…";
+      W.checkout(null, function (msg) { $("span", retry).textContent = msg; }).catch(function (err) {
+        retry.disabled = false; retry.innerHTML = label;
+        showToast(err && err.message ? err.message : "Payment is unavailable right now. Please try again.");
+      });
+    });
+  }
+
+  // Note the cancelled attempt in the Wix CMS (once per attempt; a reload doesn't add another row)
+  function noteCancellation(k, pending, ref, value, via) {
+    var KEY = "ss-cancel-logged", logged = load(KEY, []), now = new Date();
+    var attempt = k.id + "@" + (pending && pending.at || "");
+    if (logged.indexOf(attempt) > -1) return;
+    var col = (window.SS_WIX || {}).cancellationsCollection;
+    W.recordCancellation(col, {
+      title: ref,
+      reference: ref,
+      checkoutId: k.id,
+      reason: via === "bag" ? "Went back to the bag from checkout"
+        : via === "razorpay" ? "Closed the Razorpay payment window without paying" : "Left the payment page without paying",
+      email: k.email || "",
+      name: k.billTo.name || (k.shipTo && k.shipTo.name) || "",
+      phone: k.billTo.phone || (k.shipTo && k.shipTo.phone) || "",
+      items: k.items.map(function (it) { return it.name + (it.desc.length ? " (" + it.desc.join(", ") + ")" : "") + " × " + it.qty; }).join("; "),
+      itemCount: k.items.reduce(function (n, it) { return n + it.qty; }, 0),
+      amount: value,
+      currency: k.currency || "INR",
+      startedAt: pending && pending.at ? new Date(pending.at).toISOString() : "",
+      cancelledAt: now.toISOString()
+    }).then(function () {
+      logged.push(attempt); save(KEY, logged.slice(-30));
+    }).catch(function (e) {
+      if (window.console) console.warn("Cancelled payment not recorded in Wix CMS (" + (col || "no collection set") + "):", e && e.message);
+    });
   }
 
   // Reveal on scroll

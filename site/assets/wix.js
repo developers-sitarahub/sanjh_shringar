@@ -1075,7 +1075,12 @@
             image: location.origin + "/assets/logo.png",
             prefill: s.prefill || {}, theme: { color: "#B3164F" },
             modal: { confirm_close: true, ondismiss: function () {
-              if (!paid) { var e = new Error("Payment cancelled. Your bag is saved."); e.cancelled = true; reject(e); }
+              // Closed without paying: the "Payment cancelled" page (same as leaving Wix's checkout), which shows
+              // what wasn't charged, offers to try again and records the attempt in the CMS
+              if (paid) return;
+              try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id: checkoutId, at: Date.now() })); } catch (e) { /* private mode */ }
+              location.href = "/payment-cancelled?via=razorpay";
+              resolve(true);
             } },
             handler: function (resp) {
               // Paid: go straight to the receipt page, which records the order with the server and shows the bill
@@ -1099,8 +1104,8 @@
       // Paid -> thankYouPageUrl. Leaving payment, or "back to bag" inside Wix checkout -> the cancelled view.
       var body = { ecomCheckout: { checkoutId: cart.id }, callbacks: {
         thankYouPageUrl: origin + "/order",
-        postFlowUrl: origin + "/order?checkout=cancelled",
-        cartPageUrl: origin + "/order?checkout=cancelled&via=bag"
+        postFlowUrl: origin + "/payment-cancelled",
+        cartPageUrl: origin + "/payment-cancelled?via=bag"
       } };
       try { localStorage.setItem(PENDING_KEY, JSON.stringify({ id: cart.id, at: Date.now() })); } catch (e) { /* private mode */ }
       // Wix documents two paths for the redirect-session API; try the headless one, then the documented REST path.

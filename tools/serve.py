@@ -6,14 +6,15 @@
 Mirrors server/entry.mjs so links behave locally exactly as on Wix.
 """
 import http.server
+import sys
 import re
 import socketserver
 import urllib.request
 from pathlib import Path
 
 SITE = Path(__file__).resolve().parent.parent / "site"
-PAGES = {"shop", "product", "about", "contact", "policies", "order", "account", "secure-checkout"}
-PORT = 8090
+PAGES = {"shop", "product", "about", "contact", "policies", "order", "account", "secure-checkout", "payment-cancelled"}
+PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090  # python tools/serve.py [port]
 
 
 class Handler(http.server.SimpleHTTPRequestHandler):

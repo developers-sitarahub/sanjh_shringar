@@ -139,8 +139,8 @@ global.fetch = async (url, opts = {}) => {
   if (u.pathname === "/headless/v1/redirect-session") {
     if (body.ecomCheckout.checkoutId !== "cart1") throw new Error("bad checkout id");
     if (body.callbacks.thankYouPageUrl !== "https://sanjh.wix-site-host.com/order") throw new Error("thank-you page is not /order");
-    if (body.callbacks.postFlowUrl !== "https://sanjh.wix-site-host.com/order?checkout=cancelled") throw new Error("leaving payment does not go to the cancelled page");
-    if (body.callbacks.cartPageUrl !== "https://sanjh.wix-site-host.com/order?checkout=cancelled&via=bag") throw new Error("back-to-bag does not go to the cancelled page");
+    if (body.callbacks.postFlowUrl !== "https://sanjh.wix-site-host.com/payment-cancelled") throw new Error("leaving payment does not go to the cancelled page");
+    if (body.callbacks.cartPageUrl !== "https://sanjh.wix-site-host.com/payment-cancelled?via=bag") throw new Error("back-to-bag does not go to the cancelled page");
     return ok({ redirectSession: { fullUrl: "https://checkout.wix.com/xyz" } });
   }
   return ok({ message: "not mocked " + u.pathname }, 404);
@@ -236,8 +236,10 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   W.forgetPaidReply();
   assert(!W.paidReply("pay_1"), "the handed-over reply is cleared once used");
   window.Razorpay = function (o) { this.on = () => {}; this.open = () => setTimeout(() => o.modal.ondismiss(), 0); };
-  let cancelled = null; try { await W.checkout(); } catch (e) { cancelled = e; }
-  assert(cancelled && cancelled.cancelled && /bag is saved/.test(cancelled.message), "closing the payment window keeps the bag and says so");
+  location.href = ""; await W.checkout();
+  const pendingAfterClose = JSON.parse(localStorage.getItem(W.pendingKey) || "null");
+  assert(location.href === "/payment-cancelled?via=razorpay" && pendingAfterClose && pendingAfterClose.id === "cart1",
+    "closing the payment window opens the Payment cancelled page for that checkout (bag kept)");
   payServer = { start: { error: "not set up", code: "NOT_READY", httpStatus: 503 } };
   location.href = ""; await W.checkout();
   assert(location.href === "https://checkout.wix.com/xyz", "without Razorpay keys on the server the bag still uses Wix checkout");

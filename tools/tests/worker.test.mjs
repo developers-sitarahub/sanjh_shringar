@@ -23,6 +23,7 @@ await check("/about", 200, "Our Story", "/about serves Our Story");
 await check("/contact", 200, "Contact", "/contact serves Contact");
 await check("/policies", 200, "Shipping", "/policies serves Policies");
 await check("/secure-checkout", 200, "Checkout", "/secure-checkout serves the checkout page");
+await check("/payment-cancelled", 200, "Payment cancelled", "/payment-cancelled serves the cancelled-payment page");
 {
   const html = await (await worker.fetch(new Request("https://example.test/secure-checkout"), {}, {}, noWix)).text();
   const good = /noindex/.test(html) && html.includes("data-co-form") && html.includes("data-osum") && !html.includes('class="footer"');

@@ -6,6 +6,12 @@
       "runtimeExecutable": "python",
       "runtimeArgs": ["tools/serve.py"],
       "port": 8090
+    },
+    {
+      "name": "site-8092",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["tools/serve.py", "8092"],
+      "port": 8092
     }
   ]
 }

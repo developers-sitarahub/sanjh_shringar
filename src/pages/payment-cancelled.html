@@ -1,0 +1,26 @@
+TITLE: Payment cancelled | Sanjh Shringar
+DESC: Your payment wasn't completed.
+BODY: checkout-page paycancel-page
+ROBOTS: noindex, nofollow
+LAYOUT: checkout
+---
+<!-- Shown when the customer closes the Razorpay window (or leaves Wix's payment page) without paying.
+     Filled by script.js: the checkout's items, Retry payment, and a note in the CMS
+     ("Checkout Cancellations"). Like a shop's own checkout: one card, no menu, no footer. -->
+<section class="paycancel" data-paycancel>
+  <div class="container">
+    <div class="paycancel__card" data-paycancel-card aria-busy="true">
+      <div class="paycancel__status">
+        <span class="paycancel__icon" aria-hidden="true"><svg class="icon"><use href="#i-x"/></svg></span>
+        <h1 data-paycancel-title>Payment cancelled</h1>
+        <p data-paycancel-text>Checking your bag…</p>
+      </div>
+      <div class="paycancel__actions" data-paycancel-actions hidden>
+        <button type="button" class="btn btn--primary btn--block" data-paycancel-retry><svg class="icon"><use href="#i-shield"/></svg> <span>Retry payment</span></button>
+        <a class="paycancel__back" href="/secure-checkout">Back to checkout</a>
+      </div>
+      <div class="paycancel__summary" data-paycancel-summary hidden></div>
+      <p class="paycancel__help">Having trouble paying? <a data-paycancel-wa href="#">Chat with us on WhatsApp</a></p>
+    </div>
+  </div>
+</section>
