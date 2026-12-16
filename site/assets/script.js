@@ -341,15 +341,30 @@
       })
     : Promise.resolve([]);
 
-  // Homepage lookbook from the Wix CMS "Homepage Lookbook" table (its heading and hand-picked products)
-  var lookbookP = W && W.loadLookbook && $("[data-cms-section='lookbook']")
-    ? W.loadLookbook((window.SS_WIX || {}).lookbookCollection).catch(function (e) {
-        console.warn("[Sanjh Shringar] Lookbook unavailable:", e.message);
+  // Homepage product lists picked in the Wix CMS: each list names its table with data-cms-picks
+  // (lookbookCollection, weddingEditCollection, circleCollection in assets/wix-config.js).
+  var homePicks = {};
+  var picksP = Promise.all($$("[data-cms-picks]").map(function (el) {
+    var key = el.getAttribute("data-cms-picks"), id = (window.SS_WIX || {})[key];
+    if (!W || !W.loadPicks || !id) return null;
+    return W.loadPicks(id).then(function (v) { homePicks[key] = v; }, function (e) {
+      console.warn("[Sanjh Shringar] Homepage picks unavailable (" + key + "):", e.message);
+    });
+  }));
+  // Homepage tiles from the Wix CMS "Homepage Tiles" table, with the collections they link to
+  var tilesP = W && W.loadTiles && $(".x-tiles")
+    ? Promise.all([W.loadTiles((window.SS_WIX || {}).tilesCollection), W.collections()]).catch(function (e) {
+        console.warn("[Sanjh Shringar] Homepage tiles unavailable:", e.message);
         return null;
       })
     : Promise.resolve(null);
-  var lookbookCMS = null;
-  Promise.all([source, contentP, bridesP, bannersP, lookbookP]).then(function (r) { lookbookCMS = r[4]; applySiteContent(r[0], r[1]); applyBanners(r[3]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
+  var tilesCMS = null;
+  Promise.all([source, contentP, bridesP, bannersP, picksP, tilesP]).then(function (r) { tilesCMS = r[5]; applySiteContent(r[0], r[1]); applyBanners(r[3]); applyBrides(r[2], r[0], r[1]); cleanLinks(); document.body.classList.add("is-content-ready"); });
+  // The products picked for a list in the CMS (in order), or [] when nothing is picked there
+  function pickedFor(el, P) {
+    var v = homePicks[el.getAttribute("data-cms-picks")];
+    return v ? v.productIds.map(function (id) { return P.filter(function (p) { return p.id === id; })[0]; }).filter(Boolean) : [];
+  }
 
   /* Navbar colour follows the banner on screen: its background takes the picture's most common colour,
      and its words and icons take the opposite colour family (hue turned 180°), made light or dark
@@ -654,6 +669,28 @@
       }
     }
 
+    // Category tiles picked in the CMS: each row's category (by its Wix name) and product photo.
+    // No rows = the tiles written into the page, with a photo from each tile's collection.
+    var tileBox = $(".x-tiles");
+    if (tileBox && tilesCMS && tilesCMS[0] && tilesCMS[0].length) {
+      var sq = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); };
+      var delays = [0, 80, 160, 80, 160];
+      var tiles = tilesCMS[0].map(function (t) {
+        var col = tilesCMS[1].filter(function (c) { return sq(c.name) === sq(t.category) || c.key === t.category; })[0];
+        if (!col) return null;
+        var p = P.filter(function (x) { return x.id === t.productId && x.images[0]; })[0];
+        var src = p ? p.images[0] : ((pick(col.key) || {}).src || "");
+        if (src) used[src] = 1;
+        return { col: col, src: src, alt: p ? p.name : col.name };
+      }).filter(Boolean).slice(0, 5);
+      if (tiles.length) tileBox.innerHTML = tiles.map(function (t, i) {
+        return '<a href="/shop?c=' + encodeURIComponent(t.col.key) + '" class="x-tile' + (i === 0 ? " x-tile--lg" : "") + ' reveal"' +
+          (delays[i] ? ' data-delay="' + delays[i] + '"' : "") + ' data-tile-col="' + esc(t.col.key) + '">' +
+          '<div class="media"><img alt="' + esc(t.alt) + '" loading="lazy" src="' + esc(t.src) + '"' + (t.src ? "" : " hidden") + "></div>" +
+          '<div class="x-tile__label"><h2>' + esc(t.col.name) + "</h2></div></a>";
+      }).join("");
+    }
+
     // Empty CMS photo slots: a photo from the slot's Wix collection
     $$("[data-cms-img][data-img-fallback]").forEach(function (el) {
       if (!el.hidden) return;
@@ -661,17 +698,14 @@
       if (f) { el.src = f.src; el.alt = el.alt || f.p.name; el.hidden = false; }
     });
 
-    // Product lists: their "Homepage …" category, else their collection; the section hides only if both are empty
-    // Lookbook: heading and products picked in the CMS "Homepage Lookbook" table, when it has them
-    var lbSec = $("[data-cms-section='lookbook']");
-    if (lbSec && lookbookCMS && lookbookCMS.title) {
-      var lbH = $(".x-h2", lbSec); if (lbH) lbH.innerHTML = md(lookbookCMS.title);
+    // Product lists: the products picked in their CMS table, else their collection; the section hides only
+    // if both are empty. The lookbook's heading comes from its CMS table too.
+    var lbSec = $("[data-cms-section='lookbook']"), lbCMS = homePicks.lookbookCollection;
+    if (lbSec && lbCMS && lbCMS.title) {
+      var lbH = $(".x-h2", lbSec); if (lbH) lbH.innerHTML = md(lbCMS.title);
     }
     $$("[data-home-list]").forEach(function (box) {
-      var picked = lbSec && lbSec.contains(box) && lookbookCMS ? lookbookCMS.productIds.map(function (id) {
-        return P.filter(function (p) { return p.id === id; })[0];
-      }).filter(Boolean) : [];
-      var list = picked.length ? picked : P.filter(function (p) { return inCat(p, box.getAttribute("data-home-list")); });
+      var list = pickedFor(box, P);
       if (!list.length) list = P.filter(function (p) { return inColl(p, box.getAttribute("data-home-fallback")); });
       list = list.slice(0, countFor(box, C));
       box.removeAttribute("aria-busy");
@@ -864,13 +898,16 @@
         "</div></article>";
     }
 
+    // Product rows: the products picked in their CMS table (data-cms-picks), else their collection
     $$("[data-grid]").forEach(function (g) {
-      var c = g.getAttribute("data-collection"), n = countFor(g, C);
-      var cat = g.getAttribute("data-category");
-      var list = cat ? P.filter(function (p) { return inCat(p, cat); }) : [];
-      if (!list.length) list = P.filter(function (p) { return inCol(p, c); });
-      if (!list.length) { g.innerHTML = ""; hideSection(g); return; }
-      g.innerHTML = list.slice(0, n).map(card).join("");
+      picksP.then(function () {
+        var c = g.getAttribute("data-collection"), n = countFor(g, C);
+        var list = pickedFor(g, P);
+        if (!list.length) list = P.filter(function (p) { return inCol(p, c); });
+        if (!list.length) { g.innerHTML = ""; hideSection(g); return; }
+        g.innerHTML = list.slice(0, n).map(card).join("");
+        observeReveals();
+      });
     });
 
     /* ---------- Wishlist (saved in this browser) ---------- */

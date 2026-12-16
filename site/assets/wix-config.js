@@ -34,6 +34,18 @@ window.SS_WIX = {
      in the order they should show; the first 5 are used). Shown in the CMS as "Homepage Lookbook". */
   lookbookCollection: "Lookbook",
 
+  /* IDs of the Wix CMS collections with the products shown in "The Wedding Edit" row and the
+     "Your whole circle" arches on the homepage. One row each: Products (pick any products from the
+     store, in the order they should show). Shown in the CMS as "Homepage Wedding Edit" and
+     "Homepage Bridal Circle". Empty = the Bridal / Bridesmaids collection. */
+  weddingEditCollection: "WeddingEdit",
+  circleCollection: "BridalCircle",
+
+  /* ID of the Wix CMS collection with the homepage category tiles (the arched pictures under the banner).
+     One row per tile: Category (a Wix Stores category name, e.g. Bridal), Product (its first photo fills
+     the tile), Sort Order (the first tile is the big one), Show. Shown in the CMS as "Homepage Tiles". */
+  tilesCollection: "HomeTiles",
+
   /* ID of the Wix CMS collection with the menu bar items shown after "Collection" (also in the
      mobile menu). One row per item: Title (the words shown), Category (a Wix Stores category name,
      e.g. New Drops) or Link (e.g. /about), Sort Order, Show. No rows = the built-in menu. */

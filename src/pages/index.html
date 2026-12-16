@@ -68,7 +68,7 @@ BODY: home
       </div>
     </div>
   </div>
-  <div class="rail" id="bridal-rail" data-grid data-collection="bridal" data-category="Homepage Wedding Edit" data-limit="8">
+  <div class="rail" id="bridal-rail" data-grid data-collection="bridal" data-cms-picks="weddingEditCollection" data-limit="8">
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
@@ -83,7 +83,7 @@ BODY: home
     <div class="x-head x-head--center">
       <h2 class="x-h2">One palette.<br><em>Your whole circle.</em></h2>
     </div>
-    <div class="x-circle" data-home-list="Homepage Bridal Circle" data-home-fallback="bridesmaids" data-tpl="circle" data-limit="5" aria-busy="true">
+    <div class="x-circle" data-home-list data-cms-picks="circleCollection" data-home-fallback="bridesmaids" data-tpl="circle" data-limit="5" aria-busy="true">
       <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
       <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
       <a aria-hidden="true"><div class="media arch skel"></div><span class="skel-line"></span></a>
@@ -99,13 +99,13 @@ BODY: home
 <!-- ============ LOOKBOOK ============ -->
 <!-- Heading and products come from the Wix CMS table "Homepage Lookbook" (one row: Heading, Products;
      the first 5 products are used, each opening its own product page). Without products there,
-     the Wix Stores category "Homepage Lookbook" is used, else the first products in the store. -->
+     the first products in the store are used. -->
 <section class="x-section x-section--dark" data-cms-section="lookbook">
   <div class="container">
     <div class="x-head">
       <h2 class="x-h2">Tradition, <em>rewritten</em></h2>
     </div>
-    <div class="lookbook" data-home-list="Homepage Lookbook" data-home-fallback="all" data-tpl="lookbook" data-limit="5" aria-busy="true">
+    <div class="lookbook" data-home-list data-cms-picks="lookbookCollection" data-home-fallback="all" data-tpl="lookbook" data-limit="5" aria-busy="true">
       <a class="lookbook__item lookbook__item--tall is-skel" aria-hidden="true"><div class="media skel"></div></a>
       <a class="lookbook__item is-skel" aria-hidden="true"><div class="media skel"></div></a>
       <a class="lookbook__item is-skel" aria-hidden="true"><div class="media skel"></div></a>

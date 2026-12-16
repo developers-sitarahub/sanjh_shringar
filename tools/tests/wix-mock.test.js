@@ -77,6 +77,16 @@ global.fetch = async (url, opts = {}) => {
     cart.lineItems = cart.lineItems.filter(li => !body.lineItemIds.includes(li.id));
     return ok({ cart });
   }
+  if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "HomeTiles") return ok({ dataItems: [
+    { data: { title: "Bridesmaids", product: "p2", sortOrder: 2, show: true } },
+    { data: { title: "Bridal", product: { _id: "p1", name: "Maroon" }, sortOrder: 1, show: true } },
+    { data: { title: "Hidden", product: "p3", sortOrder: 3, show: false } },
+    { data: { product: "p4", sortOrder: 4 } }] });
+  if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "WeddingEdit") {
+    if (!(body.referencedItemOptions || []).some((o) => o.fieldName === "products")) throw new Error("picked products not requested");
+    return ok({ dataItems: [{ data: { title: "The Wedding Edit", products: [{ _id: "p9", name: "A" }, { _id: "p1", name: "B" }] } }] });
+  }
+  if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "EmptyPicks") return ok({ dataItems: [] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "Navbar") return ok({ dataItems: [
     { data: { title: "Our Story", link: "/about", sortOrder: 3, show: true } },
     { data: { title: "New Drops", category: "New Drops", sortOrder: 1, show: true } },
@@ -177,6 +187,12 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   const nav = await W.loadNavbar("Navbar");
   assert(nav.length === 2 && nav[0].label === "New Drops" && nav[0].category === "New Drops" && nav[1].link === "/about",
     "menu bar items come from the Navbar CMS rows in Sort Order, hidden and empty rows left out");
+  const tiles = await W.loadTiles("HomeTiles");
+  assert(tiles.map(t => t.category + ":" + t.productId).join() === "Bridal:p1,Bridesmaids:p2",
+    "homepage tiles come from the Homepage Tiles CMS rows in Sort Order; hidden rows and rows with no category left out");
+  const picks = await W.loadPicks("WeddingEdit");
+  assert(picks.title === "The Wedding Edit" && picks.productIds.join() === "p9,p1", "a homepage list's products are the ones picked in its CMS table, in order");
+  assert((await W.loadPicks("EmptyPicks")) === null && (await W.loadPicks("")) === null, "an empty or unset picks table -> nothing picked (the section uses its collection)");
   const reels = await W.loadReels("Reels");
   assert(reels.map(r => r.id).join() === "DeG7mGTqC60,Dd6gIDYKSGO,Dcu_8JKJsw2", "reels in Sort Order (unnumbered last); hidden, non-Instagram and duplicate links skipped");
   assert(reels[0].link === "https://www.instagram.com/reel/DeG7mGTqC60/" && reels[0].title === "Mind" && reels[2].title === "", "reel link cleaned up from any Instagram link form; a link typed in Title still works");

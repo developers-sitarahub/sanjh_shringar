@@ -601,8 +601,12 @@
      One row: Heading (the section title; *word* = italic) and Products (a multi-reference to the
      store's products, picked from all of them, in the order they're listed). The first row with
      a heading or products is used. Returns { title, productIds: [...] }, or null with no row. */
-  function loadLookbook(collectionId) { return cached("loadLookbook:" + collectionId, function () { return loadLookbookLive(collectionId); }); }
-  function loadLookbookLive(collectionId) {
+  /* ---------- Hand-picked homepage products (CMS tables "Homepage Lookbook", "Homepage Wedding Edit",
+     "Homepage Bridal Circle") ----------
+     One row: Title/Heading and Products (picked from the store, in order). Returns
+     { title, productIds } or null when the table is empty. */
+  function loadPicks(collectionId) { return cached("loadPicks:" + collectionId, function () { return loadPicksLive(collectionId); }); }
+  function loadPicksLive(collectionId) {
     if (!collectionId) return Promise.resolve(null);
     return req("/wix-data/v2/items/query", { body: {
       dataCollectionId: collectionId, query: { paging: { limit: 10 } },
@@ -620,6 +624,31 @@
       }).filter(function (x) { return x.title || x.productIds.length; });
       return rows[0] || null;
     });
+  }
+
+  /* ---------- Homepage tiles (CMS collection "Homepage Tiles") ----------
+     One row per tile: Category (a Wix Stores category name), Product (its first photo fills the tile),
+     Sort Order, Show. Returns [{ category, productId }] in order, hidden rows left out. */
+  function loadTiles(collectionId) { return cached("loadTiles:" + collectionId, function () { return loadTilesLive(collectionId); }); }
+  function loadTilesLive(collectionId) {
+    if (!collectionId) return Promise.resolve([]);
+    return req("/wix-data/v2/items/query", { body: { dataCollectionId: collectionId, query: { paging: { limit: 20 } } } })
+      .then(function (r) {
+        return ((r && r.dataItems) || []).map(function (it, idx) {
+          var d = it.data || {}, f = {};
+          Object.keys(d).forEach(function (k) { f[norm(k)] = d[k]; });
+          var ref = f.product;
+          var order = Number(f.sortorder);
+          return {
+            category: String(f.title || f.category || "").trim(),
+            productId: String((ref && typeof ref === "object" ? (ref._id || ref.id) : ref) || ""),
+            show: f.show !== false && !/^(no|false|hide|0)$/i.test(String(f.show)),
+            order: isNaN(order) ? 1e6 + idx : order
+          };
+        }).filter(function (t) { return t.show && t.category; })
+          .sort(function (a, b) { return a.order - b.order; })
+          .map(function (t) { return { category: t.category, productId: t.productId }; });
+      });
   }
 
   /* ---------- Menu bar items (CMS collection "Navbar") ----------
@@ -1361,7 +1390,7 @@
     enabled: true, img: img,
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
-    loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar, loadBanners: loadBanners, loadLookbook: loadLookbook, loadProductDetails: loadProductDetails,
+    loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar, loadBanners: loadBanners, loadPicks: loadPicks, loadTiles: loadTiles, loadProductDetails: loadProductDetails,
     isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, captchaBox: captchaBox, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
     collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, checkoutFor: checkoutFor, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
