@@ -163,7 +163,8 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(cols[0].ids.join() === "c1" && cols[1].ids.join() === "c5", "collections carry their Wix category ids (for categories picked in the CMS)");
   assert(cols[0].image.includes("static.wixstatic.com/media/cat~mv2.jpg/v1/fill/w_900,h_1200") && cols[1].image === "",
     "collections carry the picture set on their Wix category (none set -> empty)");
-  assert((await W.collectionOrder("bridal")).join() === "p9,p1", "a collection's Featured order is the order arranged in Wix");
+  localStorage.setItem("ss-cache:test-client:order:c1", JSON.stringify({ t: Date.now(), v: ["p1", "p9"] }));
+  assert((await W.collectionOrder("bridal")).join() === "p9,p1", "a collection's Featured order is the order arranged in Wix, read live even when an older order is saved");
   assert(W.inOrder([{ id: "p1" }, { id: "x" }, { id: "p9" }], ["p9", "p1"]).map(x => x.id).join() === "p9,p1,x", "products follow the Wix order; others keep their place after them");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
   assert(p.images.length === 3 && p.images[0].includes("static.wixstatic.com/media/abc~mv2.jpg/v1/fill"), "media URLs built");

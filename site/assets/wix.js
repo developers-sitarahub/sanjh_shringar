@@ -82,6 +82,23 @@
     return fresh[k] || fetchAndSave();
   }
 
+  // Like cached(), but always asks Wix first; the saved copy only covers a failed request
+  function liveFirst(key, load) {
+    var k = "ss-cache:" + CLIENT_ID + ":" + key;
+    if (fresh[k]) return fresh[k];
+    fresh[k] = load().then(function (v) {
+      try { localStorage.setItem(k, JSON.stringify({ t: Date.now(), v: v })); } catch (e) { /* storage full or blocked */ }
+      return v;
+    }, function (err) {
+      delete fresh[k];
+      var hit = null;
+      try { hit = JSON.parse(localStorage.getItem(k)); } catch (e) { hit = null; }
+      if (hit && hit.v != null) return hit.v;
+      throw err;
+    });
+    return fresh[k];
+  }
+
   /* ---------- Request helper ---------- */
   function req(path, opts) {
     opts = opts || {};
@@ -303,9 +320,11 @@
      categoryItems(id) -> product ids in that order; collectionOrder(key) -> the order for a site
      collection (its categories one after another).
      The order is each product's position in the category, as Wix's own store sorts it (the category's
-     "list-items" list is not kept in that order, so it is not used). */
+     "list-items" list is not kept in that order, so it is not used).
+     Always read live, so a re-arranged category shows on the very next page view; the saved copy is
+     used only when Wix doesn't answer. */
   function categoryItems(id) {
-    return cached("order:" + id, function () {
+    return liveFirst("order:" + id, function () {
       var out = [];
       function page(cursor) {
         return req("/stores/v3/products/search", { body: { search: {
