@@ -276,7 +276,8 @@
     var c = catByName[norm(name)];
     return (c && c.slug) || "";
   }
-  // [{ key, name, count, intro, ids }] in the Wix dashboard's category order; ids = its Wix category ids.
+  // [{ key, name, count, intro, ids, image }] in the Wix dashboard's category order; ids = its Wix category
+  // ids; image = the picture set on the category in Wix Stores ("" when it has none).
   // count = products a visitor can see (Wix's own count includes hidden products), so a category whose
   // products are all hidden isn't listed.
   function collections() {
@@ -288,9 +289,10 @@
       }).forEach(function (c) {
         var key = categoryKey(c.name);
         if (!key || !shown[key]) return;
-        if (seen[key]) { seen[key].ids.push(c._id || c.id); return; }
+        var pic = c.image ? img(c.image, 900, 1200) : "";
+        if (seen[key]) { seen[key].ids.push(c._id || c.id); if (!seen[key].image) seen[key].image = pic; return; }
         seen[key] = { key: key, name: String(c.name).trim(), count: shown[key],
-          intro: typeof c.description === "string" ? strip(c.description) : "", ids: [c._id || c.id] };
+          intro: typeof c.description === "string" ? strip(c.description) : "", ids: [c._id || c.id], image: pic };
         out.push(seen[key]);
       });
       return out;
@@ -628,9 +630,9 @@
   }
 
   /* ---------- Homepage tiles (CMS collection "Homepage Tiles") ----------
-     One row per tile: Category (picked from the Wix Stores categories), Product (its first photo fills the
-     tile), Sort Order, Show, and Tile Name (the row's name in the CMS; also matched to a category name when
-     Category is empty). Returns [{ categoryId, category, productId }] in order, hidden rows left out. */
+     One row per tile: Category (picked from the Wix Stores categories; the tile shows its name and the picture
+     set on it in Wix Stores), Sort Order, Show, and Tile Name (the row's name in the CMS; also matched to a
+     category name when Category is empty). Returns [{ categoryId, category }] in order, hidden rows left out. */
   function loadTiles(collectionId) { return cached("loadTiles:" + collectionId, function () { return loadTilesLive(collectionId); }); }
   function loadTilesLive(collectionId) {
     if (!collectionId) return Promise.resolve([]);
@@ -644,13 +646,12 @@
           return {
             categoryId: refId(f.category),
             category: String(f.title || "").trim(),
-            productId: refId(f.product),
             show: f.show !== false && !/^(no|false|hide|0)$/i.test(String(f.show)),
             order: isNaN(order) ? 1e6 + idx : order
           };
         }).filter(function (t) { return t.show && (t.categoryId || t.category); })
           .sort(function (a, b) { return a.order - b.order; })
-          .map(function (t) { return { categoryId: t.categoryId, category: t.category, productId: t.productId }; });
+          .map(function (t) { return { categoryId: t.categoryId, category: t.category }; });
       });
   }
 

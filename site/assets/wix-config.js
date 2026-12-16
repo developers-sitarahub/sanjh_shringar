@@ -42,8 +42,8 @@ window.SS_WIX = {
   circleCollection: "BridalCircle",
 
   /* ID of the Wix CMS collection with the homepage category tiles (the arched pictures under the banner).
-     One row per tile: Category (picked from the Wix Stores categories), Product (from that category; its first photo fills
-     the tile), Sort Order (the first tile is the big one), Show. Shown in the CMS as "Homepage Tiles". */
+     One row per tile: Category (picked from the Wix Stores categories; the tile shows the picture set on that
+     category in Wix Stores), Sort Order (the first tile is the big one), Show. Shown in the CMS as "Homepage Tiles". */
   tilesCollection: "HomeTiles",
 
   /* ID of the Wix CMS collection with the menu bar items shown after "Collection" (also in the

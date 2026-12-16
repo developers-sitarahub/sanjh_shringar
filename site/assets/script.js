@@ -669,9 +669,9 @@
       }
     }
 
-    // Category tiles picked in the CMS: each row's Wix category and the photo of its product. Only a product
-    // from that category is used; otherwise (or with none picked) the photo comes from the category itself.
-    // No rows = the tiles written into the page, with a photo from each tile's collection.
+    // Category tiles picked in the CMS: each row's Wix category, with the picture set on that category in
+    // Wix Stores (a category with no picture: a photo of one of its products).
+    // No rows = the tiles written into the page, with the same pictures.
     var tileBox = $(".x-tiles");
     if (tileBox && tilesCMS && tilesCMS[0] && tilesCMS[0].length) {
       var sq = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); };
@@ -680,10 +680,8 @@
         var col = tilesCMS[1].filter(function (c) { return t.categoryId && (c.ids || []).indexOf(t.categoryId) > -1; })[0]
           || (!t.categoryId && tilesCMS[1].filter(function (c) { return sq(c.name) === sq(t.category) || c.key === t.category; })[0]);
         if (!col) return null;
-        var p = P.filter(function (x) { return x.id === t.productId && x.images[0] && (x.cols || []).indexOf(col.key) > -1; })[0];
-        var src = p ? p.images[0] : ((pick(col.key) || {}).src || "");
-        if (src) used[src] = 1;
-        return { col: col, src: src, alt: p ? p.name : col.name };
+        var f = col.image ? null : pick(col.key);
+        return { col: col, src: col.image || (f ? f.src : ""), alt: f ? f.p.name : col.name };
       }).filter(Boolean).slice(0, 5);
       if (tiles.length) tileBox.innerHTML = tiles.map(function (t, i) {
         return '<a href="/shop?c=' + encodeURIComponent(t.col.key) + '" class="x-tile' + (i === 0 ? " x-tile--lg" : "") + ' reveal"' +
@@ -693,10 +691,13 @@
       }).join("");
     }
 
-    // Empty CMS photo slots: a photo from the slot's Wix collection
+    // Empty CMS photo slots: the picture set on the slot's Wix category, else a photo from its products
     $$("[data-cms-img][data-img-fallback]").forEach(function (el) {
       if (!el.hidden) return;
-      var f = pick(el.getAttribute("data-img-fallback"));
+      var key = el.getAttribute("data-img-fallback");
+      var col = tilesCMS && tilesCMS[1] && tilesCMS[1].filter(function (c) { return c.key === key; })[0];
+      if (col && col.image) { el.src = col.image; el.alt = el.alt || col.name; el.hidden = false; return; }
+      var f = pick(key);
       if (f) { el.src = f.src; el.alt = el.alt || f.p.name; el.hidden = false; }
     });
 

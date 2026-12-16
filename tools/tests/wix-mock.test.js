@@ -46,7 +46,7 @@ global.fetch = async (url, opts = {}) => {
   if (u.pathname === "/categories/v1/categories/query" && !body.returnNonVisibleCategories) throw new Error("hidden categories not requested");
   // Live Wix shape: visible = "Show in online store"; dashboard order is parentCategory.index
   if (u.pathname === "/categories/v1/categories/query") return ok({ categories: [
-    { id: "c1", name: "Bridal", slug: "bridal", itemCounter: 5, visible: true, parentCategory: { index: 3 } },
+    { id: "c1", name: "Bridal", slug: "bridal", itemCounter: 5, visible: true, parentCategory: { index: 3 }, image: "wix:image://v1/cat~mv2.jpg/cat.jpg#originWidth=1200&originHeight=1600" },
     { id: "c2", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2, visible: false, parentCategory: { index: 0 } },
     { id: "c3", name: "Wedding Collection", slug: "wedding-collection", itemCounter: 2, visible: false, parentCategory: { index: 6 } },
     { id: "c4", name: "All Products", slug: "all-products", itemCounter: 17, visible: true, parentCategory: { index: 1 } },
@@ -78,10 +78,10 @@ global.fetch = async (url, opts = {}) => {
     return ok({ cart });
   }
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "HomeTiles") return ok({ dataItems: [
-    { data: { title: "Bridesmaids", product: "p2", sortOrder: 2, show: true } },
-    { data: { title: "Tile one", category: "c1", product: { _id: "p1", name: "Maroon" }, sortOrder: 1, show: true } },
-    { data: { title: "Hidden", category: "c5", product: "p3", sortOrder: 3, show: false } },
-    { data: { product: "p4", sortOrder: 4 } }] });
+    { data: { title: "Bridesmaids", sortOrder: 2, show: true } },
+    { data: { title: "Tile one", category: { _id: "c1", name: "Bridal" }, sortOrder: 1, show: true } },
+    { data: { title: "Hidden", category: "c5", sortOrder: 3, show: false } },
+    { data: { sortOrder: 4 } }] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "WeddingEdit") {
     if (!(body.referencedItemOptions || []).some((o) => o.fieldName === "products")) throw new Error("picked products not requested");
     return ok({ dataItems: [{ data: { title: "The Wedding Edit", products: [{ _id: "p9", name: "A" }, { _id: "p1", name: "B" }] } }] });
@@ -156,6 +156,8 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(!cols.some(c => c.key === "wedding-collection"), "a category switched off in Wix is not a collection");
   assert(cols[0].count === 1 && cols[0].name === "Bridal" && cols[1].name === "Haldi And Mehendi", "collections carry their Wix category names; counts are visible products");
   assert(cols[0].ids.join() === "c1" && cols[1].ids.join() === "c5", "collections carry their Wix category ids (for categories picked in the CMS)");
+  assert(cols[0].image.includes("static.wixstatic.com/media/cat~mv2.jpg/v1/fill/w_900,h_1200") && cols[1].image === "",
+    "collections carry the picture set on their Wix category (none set -> empty)");
   assert((await W.collectionOrder("bridal")).join() === "p9,p1", "a collection's Featured order is the order arranged in Wix");
   assert(W.inOrder([{ id: "p1" }, { id: "x" }, { id: "p9" }], ["p9", "p1"]).map(x => x.id).join() === "p9,p1,x", "products follow the Wix order; others keep their place after them");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
@@ -189,7 +191,7 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(nav.length === 2 && nav[0].label === "New Drops" && nav[0].category === "New Drops" && nav[1].link === "/about",
     "menu bar items come from the Navbar CMS rows in Sort Order, hidden and empty rows left out");
   const tiles = await W.loadTiles("HomeTiles");
-  assert(tiles.map(t => t.categoryId + "/" + t.category + ":" + t.productId).join() === "c1/Tile one:p1,/Bridesmaids:p2",
+  assert(tiles.map(t => t.categoryId + "/" + t.category).join() === "c1/Tile one,/Bridesmaids",
     "homepage tiles come from the Homepage Tiles CMS rows in Sort Order, with their picked category; hidden rows and rows with no category left out");
   const picks = await W.loadPicks("WeddingEdit");
   assert(picks.title === "The Wedding Edit" && picks.productIds.join() === "p9,p1", "a homepage list's products are the ones picked in its CMS table, in order");
