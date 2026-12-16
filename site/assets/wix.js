@@ -257,26 +257,26 @@
   }
 
   /* ---------- Collections = Wix Stores categories ----------
-     The site's own collections (CFG.categories: "bridal" -> Bridal, …) keep their
-     keys. Any other category made in the Wix dashboard becomes a collection by itself, keyed by its Wix
-     slug (/shop?c=<slug>), and shows in the Collection menu as soon as it has a product. Not listed:
-     the homepage helper categories ("Homepage …") and "All Products". */
+     Wix is the only source: every category in the Wix dashboard is a collection, shown under its Wix
+     name, at /shop?c=<its Wix slug>, in the Wix dashboard's order, as soon as it has a product.
+     Two categories with the same name are one collection (the first one's slug). Not listed: the
+     homepage helper categories ("Homepage …") and "All Products". */
   var NOT_A_COLLECTION = /^(homepage\b|all products$)/i;
-  var catByName = {};
+  var catByName = {}, catRank = {};
+  var rankOf = function (c) { return (c.parentCategory || {}).index || 0; };
   function indexCategories(cats) {
-    catByName = {};
-    cats.forEach(function (c) { if (c && c.name) catByName[norm(c.name)] = c; });
-  }
-  function mappedKey(name) {
-    var map = CFG.categories || {}, n = norm(name);
-    return Object.keys(map).filter(function (k) { return map[k].map(norm).indexOf(n) > -1; })[0] || "";
+    catByName = {}; catRank = {};
+    cats.slice().sort(function (a, b) { return rankOf(a) - rankOf(b); }).forEach(function (c) {
+      if (c && c.name && !catByName[norm(c.name)]) catByName[norm(c.name)] = c;
+    });
+    Object.keys(catByName).forEach(function (n) { if (catByName[n].slug) catRank[catByName[n].slug] = rankOf(catByName[n]); });
   }
   function categoryKey(name) {
     if (!name || NOT_A_COLLECTION.test(String(name).trim())) return "";
     var c = catByName[norm(name)];
-    return mappedKey(name) || (c && c.slug) || "";
+    return (c && c.slug) || "";
   }
-  // [{ key, name, count, own }] in the Wix dashboard's category order; own = one of the site's collections.
+  // [{ key, name, count, intro }] in the Wix dashboard's category order.
   // count = products a visitor can see (Wix's own count includes hidden products), so a category whose
   // products are all hidden isn't listed.
   function collections() {
@@ -288,7 +288,7 @@
       }).forEach(function (c) {
         var key = categoryKey(c.name);
         if (!key || seen[key] || !shown[key]) return;
-        seen[key] = { key: key, name: String(c.name).trim(), count: shown[key], own: !!mappedKey(c.name),
+        seen[key] = { key: key, name: String(c.name).trim(), count: shown[key],
           intro: typeof c.description === "string" ? strip(c.description) : "" };
         out.push(seen[key]);
       });
@@ -334,25 +334,21 @@
       .sort(function (a, b) { return a.k - b.k; }).map(function (x) { return x.p; });
   }
 
-  // Image set on the Wix Stores category behind a site collection (e.g. "bridal" -> "Bridal")
+  // Image set on the Wix Stores category behind a collection ("all" -> "All Products")
   function collectionImage(key) {
-    var names = key === "all" ? ["All Products"] : ((CFG.categories || {})[key] || []);
-    var wanted = names.map(norm);
     return fetchCategories().then(function (cats) {
-      var c = cats.filter(function (x) { return x.image && (wanted.indexOf(norm(x.name)) > -1 || (!wanted.length && x.slug === key)); })[0];
+      var c = cats.filter(function (x) {
+        return x.image && (key === "all" ? /^all products$/i.test(String(x.name || "").trim()) : categoryKey(x.name) === key);
+      })[0];
       return c ? img(c.image, 1920, 800) : "";
     });
   }
 
+  // A product's collections, in the Wix dashboard's category order (the first is its main one)
   function colKeysFor(catNames) {
-    var map = CFG.categories || {}, keys = [];
-    Object.keys(map).forEach(function (k) {
-      var wanted = map[k].map(norm);
-      if (catNames.some(function (n) { return wanted.indexOf(norm(n)) > -1; })) keys.push(k);
-    });
-    // Categories made in the Wix dashboard that aren't one of the site's own collections
+    var keys = [];
     catNames.forEach(function (n) { var k = categoryKey(n); if (k && keys.indexOf(k) < 0) keys.push(k); });
-    return keys;
+    return keys.sort(function (a, b) { return (catRank[a] || 0) - (catRank[b] || 0); });
   }
 
   function toProduct(raw, catNameById) {

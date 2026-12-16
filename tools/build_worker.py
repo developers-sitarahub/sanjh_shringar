@@ -1,7 +1,8 @@
 """Generate server/entry.mjs (the file Wix runs): a tiny Cloudflare-style worker that gives the static
 storefront clean URLs on Wix-managed headless hosting.
 
-    /shop?c=under-3k   -> the Shop page (query string kept)
+    /shop?c=bridal     -> the Shop page (query string kept); old collection addresses
+                          (/shop?c=modest, sarees, blouses) move permanently to the Wix category's
     /product?p=...     -> the Product page
     /about /contact /policies
     /reel-cover/<id>   -> that Instagram reel's cover image, fetched live from Instagram
@@ -35,18 +36,9 @@ PAGES = ["shop", "product", "about", "contact", "policies", "order", "account", 
 SITE_URL = "https://www.sanjhshringar.com"   # same as tools/build.py
 SEO_TAIL = " Made to your measurements, with free video-call styling."
 
-# Search titles for the collection pages (/shop?c=...), written with the words people search for.
-# A collection without an entry here still gets "<its name> | Sanjh Shringar" automatically.
-COLLECTION_TITLES = {
-    "bridal": "Bridal Lehengas, Made to Measure",
-    "bridesmaids": "Bridesmaid Lehengas & Outfits",
-    "modest": "Modest Lehengas with Capes, Jackets & Sleeves",
-    "lehengas": "Designer Lehengas for Weddings & Festivals",
-    "sarees": "Pre-Draped Sarees, Ready in Minutes",
-    "indo-western": "Indo-Western Outfits for Sangeet & Reception",
-    "blouses": "Designer Blouses, Made to Measure",
-    "under-3k": "Lehengas Under ₹3,000",
-}
+# Collections are the Wix Stores categories: /shop?c=<Wix slug>, titled with the Wix category name.
+# Addresses used before that move permanently to the category's Wix address.
+OLD_COLLECTION_KEYS = {"modest": "modest-edit", "sarees": "drape-sarees", "blouses": "designer-blouses"}
 
 NOT_FOUND = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Page not found | Sanjh Shringar</title><meta name="robots" content="noindex"><link rel="icon" href="/assets/favicon.png">
@@ -401,6 +393,11 @@ export default {
     if (path === "/sitemaps/site.xml" || path === "/sitemap.xml") return sitemap(fetchImpl);
     if (path === "/feeds/google-products.xml") return productFeed(fetchImpl);
     const name = path === "/" ? "index" : path.slice(1);
+    const oldKey = name === "shop" && url.searchParams.get("c");
+    if (oldKey && Object.prototype.hasOwnProperty.call(OLD_COLLECTION_KEYS, oldKey)) {
+      url.searchParams.set("c", OLD_COLLECTION_KEYS[oldKey]);
+      return new Response(null, { status: 301, headers: { Location: url.pathname + url.search, "Cache-Control": "public, max-age=86400" } });
+    }
     if (Object.prototype.hasOwnProperty.call(PAGES, name)) {
       const page = (name === "product" || name === "shop") ? await withSeo(name, url, PAGES[name], fetchImpl) : { html: PAGES[name], status: 200 };
       return new Response(request.method === "HEAD" ? null : page.html, { status: page.status, headers: HEADERS });
@@ -421,7 +418,7 @@ SEO_JS = r"""/* ---------- SEO ----------
 const SITE = __SITE__;
 const BRAND = "Sanjh Shringar";
 const LOGO = SITE + "/assets/logo.png";
-const COLLECTIONS = __COLLECTIONS__;
+const OLD_COLLECTION_KEYS = __OLD_COLLECTION_KEYS__;
 const SITEMAP_PAGES = ["/", "/shop", "/about", "/contact", "/policies"];
 const INDEX = "index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1";
 const SEO_BLOCK = /<!--seo:[\s\S]*?<!--\/seo-->/;
@@ -597,15 +594,6 @@ function productSeo(slug, fetchImpl) {
           (e) => { if (e.status === 404) return null; throw e; }));
 }
 
-function collectionTags(key) {
-  const c = Object.prototype.hasOwnProperty.call(COLLECTIONS, key) ? COLLECTIONS[key] : null;
-  if (!c) return null;
-  const url = SITE + "/shop?c=" + encodeURIComponent(key);
-  return { title: c.title, desc: c.desc, url, image: LOGO, imageAlt: BRAND, type: "website",
-    ld: { "@context": "https://schema.org", "@type": "BreadcrumbList",
-      itemListElement: crumbs([["Home", SITE + "/"], ["Shop", SITE + "/shop"], [c.name, url]]) } };
-}
-
 function headBlock(t) {
   const lines = [
     "<title>" + esc(t.title) + "</title>",
@@ -629,18 +617,22 @@ function headBlock(t) {
 }
 const fill = (html, t) => html.replace(SEO_BLOCK, () => headBlock(t));
 
-/* Categories made in the Wix dashboard are collections too (/shop?c=<their slug>); see collections() in
-   assets/wix.js. Not counted: the site's own collections' categories (OWN_CATEGORY_NAMES, from
-   assets/wix-config.js), the homepage helpers ("Homepage …") and "All Products". */
-const OWN_CATEGORY_NAMES = __OWN_CATEGORY_NAMES__;
+/* Collections are the Wix Stores categories (/shop?c=<their slug>), named as in Wix; see collections() in
+   assets/wix.js. Two categories with the same name are one collection (the first one's slug, in the Wix
+   dashboard's order). Not counted: the homepage helpers ("Homepage …"), "All Products", categories
+   switched off in Wix and empty ones. */
 const squash = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+const plainText = (h) => String(h || "").replace(/<[^>]*>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 async function wixCollections(fetchImpl) {
   return remember("categories", async () => {
     const r = await storeApi(fetchImpl, "/categories/v1/categories/query",
       { treeReference: { appNamespace: "@wix/stores" }, query: { cursorPaging: { limit: 100 } }, returnNonVisibleCategories: true });
-    return (r.categories || []).filter((c) => c.slug && c.itemCounter > 0 && c.visible !== false && !/^(homepage\b|all products$)/i.test(String(c.name || "").trim())
-      && OWN_CATEGORY_NAMES.indexOf(squash(c.name)) < 0 && !Object.prototype.hasOwnProperty.call(COLLECTIONS, c.slug))
-      .map((c) => ({ slug: c.slug, name: String(c.name).trim() }));
+    const seen = {};
+    return (r.categories || []).filter((c) => c.slug && c.visible !== false && !/^(homepage\b|all products$)/i.test(String(c.name || "").trim()))
+      .sort((a, b) => ((a.parentCategory || {}).index || 0) - ((b.parentCategory || {}).index || 0))
+      .filter((c) => { const n = squash(c.name); if (seen[n]) { seen[n].count += c.itemCounter || 0; return false; } seen[n] = c; c.count = c.itemCounter || 0; return true; })
+      .filter((c) => c.count > 0)
+      .map((c) => ({ slug: c.slug, name: String(c.name).trim(), desc: typeof c.description === "string" ? plainText(c.description) : "" }));
   });
 }
 async function categoryTags(key, fetchImpl) {
@@ -648,15 +640,15 @@ async function categoryTags(key, fetchImpl) {
   const c = (await wixCollections(fetchImpl)).filter((x) => x.slug === key)[0];
   if (!c) return null;
   const url = SITE + "/shop?c=" + encodeURIComponent(key);
-  return { title: c.name + " | Sanjh Shringar", desc: c.name + " by Sanjh Shringar." + __SEO_TAIL__, url, image: LOGO, imageAlt: BRAND, type: "website",
+  return { title: c.name + " | Sanjh Shringar", desc: (c.desc ? c.desc.replace(/\.?$/, ".") : c.name + " by Sanjh Shringar.") + __SEO_TAIL__, url, image: LOGO, imageAlt: BRAND, type: "website",
     ld: { "@context": "https://schema.org", "@type": "BreadcrumbList",
       itemListElement: crumbs([["Home", SITE + "/"], ["Shop", SITE + "/shop"], [c.name, url]]) } };
 }
 async function withSeo(name, url, html, fetchImpl) {
   if (name === "shop") {
     const key = url.searchParams.get("c") || "";
-    let t = collectionTags(key);
-    if (!t) { try { t = await categoryTags(key, fetchImpl); } catch (e) { console.error("category seo failed:", e && e.message); } }
+    let t = null;
+    try { t = await categoryTags(key, fetchImpl); } catch (e) { console.error("category seo failed:", e && e.message); }
     return { html: t ? fill(html, t) : html, status: 200 };
   }
   const slug = (url.searchParams.get("p") || "").trim();
@@ -715,7 +707,7 @@ async function sitemap(fetchImpl) {
   const xml = '<?xml version="1.0" encoding="UTF-8"?>\n'
     + '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">\n'
     + SITEMAP_PAGES.map((p) => entry(SITE + p)).join("")
-    + Object.keys(COLLECTIONS).concat(extra.map((c) => c.slug)).map((k) => entry(SITE + "/shop?c=" + encodeURIComponent(k))).join("")
+    + extra.map((c) => entry(SITE + "/shop?c=" + encodeURIComponent(c.slug))).join("")
     + products.filter((p) => p.loc && !/p=(&|$)/.test(p.loc)).map((p) => entry(p.loc, p.updated, p.image, p.name)).join("")
     + "</urlset>\n";
   return new Response(xml, { status: 200, headers: { "Content-Type": "application/xml; charset=utf-8", "Cache-Control": "public, max-age=3600" } });
@@ -822,35 +814,12 @@ async function productFeed(fetchImpl) {
 """
 
 
-def collections() -> dict:
-    """Each site collection's search title and description, from window.SS_COLLECTIONS in assets/products.js."""
-    text = (SITE / "assets" / "products.js").read_text(encoding="utf-8")
-    block = re.search(r"window\.SS_COLLECTIONS\s*=\s*(\{.*?\n\});", text, re.S).group(1)
-    data = json.loads(re.sub(r'([{,]\s*)([A-Za-z_]\w*)\s*:', r'\1"\2":', block))
-    out = {}
-    for key, c in data.items():
-        if key == "all":
-            continue  # that's plain /shop, which has its own title
-        out[key] = {"name": c["title"], "title": COLLECTION_TITLES.get(key, c["title"]) + " | Sanjh Shringar",
-                    "desc": c.get("intro", "").strip() + SEO_TAIL}
-    return out
-
-
-def own_category_names() -> list:
-    """Every Wix category name behind the site's own collections (window.SS_WIX.categories in
-    assets/wix-config.js), squashed the way the browser compares them."""
-    text = (SITE / "assets" / "wix-config.js").read_text(encoding="utf-8")
-    block = re.search(r"categories:\s*\{(.*?)\}", text, re.S).group(1)
-    names = re.findall(r'"([^"]+)"', re.sub(r'"[^"]+"\s*:', "", block))
-    return sorted({re.sub(r"[^a-z0-9]", "", n.lower()) for n in names})
-
-
 def build() -> None:
     pages = {name: (SITE / f"{name}.html").read_text(encoding="utf-8") for name in PAGES + ["index"]}
     for name in ("product", "shop"):
         assert "<!--seo:" in pages[name] and "<!--/seo-->" in pages[name], f"site/{name}.html has no SEO block to fill"
-    seo = (SEO_JS.replace("__SITE__", json.dumps(SITE_URL)).replace("__COLLECTIONS__", json.dumps(collections(), ensure_ascii=False))
-           .replace("__OWN_CATEGORY_NAMES__", json.dumps(own_category_names())).replace("__SEO_TAIL__", json.dumps(SEO_TAIL)))
+    seo = (SEO_JS.replace("__SITE__", json.dumps(SITE_URL)).replace("__OLD_COLLECTION_KEYS__", json.dumps(OLD_COLLECTION_KEYS))
+           .replace("__SEO_TAIL__", json.dumps(SEO_TAIL)))
     js = (TEMPLATE.replace("__SEO__", seo).replace("__PAGES__", json.dumps(pages, ensure_ascii=False))
           .replace("__NOT_FOUND__", json.dumps(NOT_FOUND)))
     OUT.mkdir(exist_ok=True)

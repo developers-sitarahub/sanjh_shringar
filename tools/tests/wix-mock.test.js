@@ -6,7 +6,7 @@ const store = {};
 global.localStorage = { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; }, removeItem: k => { delete store[k]; } };
 global.document = { createElement: () => { let t = ""; return { set innerHTML(v) { t = String(v).replace(/<[^>]+>/g, ""); }, get textContent() { return t; } }; } };
 global.location = { origin: "https://sanjh.wix-site-host.com", href: "" };
-global.window = { SS_WIX: { clientId: "test-client", categories: { bridal: ["Bridal"], "under-3k": ["Under 3k"] } } };
+global.window = { SS_WIX: { clientId: "test-client" } };
 let cart = null;
 let payServer = {};
 let coupon = null;
@@ -144,7 +144,7 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(cols.map(c => c.key).join() === "bridal,haldi-and-mehendi",
     "every Wix category with products a visitor can see is a collection, in the dashboard's order; helpers, All Products, empty ones and ones with only hidden products (Sangeet here) are left out");
   assert(!cols.some(c => c.key === "wedding-collection"), "a category switched off in Wix is not a collection");
-  assert(cols[0].count === 1 && cols[0].own && !cols[1].own && cols[1].name === "Haldi And Mehendi", "the site's own collections are marked, new ones aren't; counts are visible products");
+  assert(cols[0].count === 1 && cols[0].name === "Bridal" && cols[1].name === "Haldi And Mehendi", "collections carry their Wix category names; counts are visible products");
   assert((await W.collectionOrder("bridal")).join() === "p9,p1", "a collection's Featured order is the order arranged in Wix");
   assert(W.inOrder([{ id: "p1" }, { id: "x" }, { id: "p9" }], ["p9", "p1"]).map(x => x.id).join() === "p9,p1,x", "products follow the Wix order; others keep their place after them");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");

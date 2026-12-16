@@ -47,18 +47,5 @@ window.SS_WIX = {
   /* ID of the Wix CMS collection that keeps the delivery addresses customers save as their
      default in the bag ("Save this as my default address"). "Anyone" must be allowed to add items;
      only Admin may view them. */
-  addressesCollection: "SavedAddresses",
-
-  /* Map the site's collections to your Wix Stores category names
-     (matching ignores case, spaces and symbols). */
-  categories: {
-    "bridal":       ["Bridal"],
-    "bridesmaids":  ["Bridesmaids"],
-    "modest":       ["Modest Edit"],
-    "lehengas":     ["Lehengas"],
-    "sarees":       ["Drape Sarees", "Sarees"],
-    "indo-western": ["Indo Western", "Indo-Western"],
-    "blouses":      ["Designer Blouses", "Blouses"],
-    "under-3k":     ["Under 3k", "Under ₹3k", "Lehengas Under 3k"]
-  }
+  addressesCollection: "SavedAddresses"
 };

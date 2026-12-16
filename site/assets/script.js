@@ -11,7 +11,6 @@
   "use strict";
   document.documentElement.classList.add("js");
 
-  var COLS = window.SS_COLLECTIONS || {};
   var WA_NUMBER = "918329732924";               // ← your WhatsApp number (country code, no +)
   var WA = "https://wa.me/" + WA_NUMBER;
   var EMAIL = "sanjhshringarofficial@gmail.com";
@@ -23,6 +22,13 @@
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var slugify = function (s) { return String(s || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); };
   var params = new URLSearchParams(location.search);
+  // Collections are the Wix Stores categories, at /shop?c=<Wix slug>. Addresses used before that
+  // (shared links, saved bookmarks) are moved to the category's Wix address.
+  var OLD_COLLECTION_KEYS = { modest: "modest-edit", sarees: "drape-sarees", blouses: "designer-blouses" };
+  if (OLD_COLLECTION_KEYS[params.get("c")] && /^\/shop/.test(location.pathname)) {
+    params.set("c", OLD_COLLECTION_KEYS[params.get("c")]);
+    try { history.replaceState(null, "", location.pathname + "?" + params.toString() + location.hash); } catch (e) { /* old browser */ }
+  }
 
   /* ---------- Storage (safe) ---------- */
   function load(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key)); return v || fallback; } catch (e) { return fallback; } }
@@ -47,7 +53,7 @@
   setHdr();
   window.addEventListener("resize", setHdr);
   var cParam = params.get("c");
-  var navKey = cParam === "under-3k" ? "under-3k"
+  var navKey = cParam && $("[data-nav='" + cParam.replace(/[^a-z0-9-]/gi, "") + "']") ? cParam
     : (document.body.classList.contains("shop-page") ? "collection"
     : (document.body.classList.contains("about-page") ? "about"
     : (document.body.classList.contains("contact-page") ? "contact" : "")));
@@ -112,24 +118,21 @@
     if (/^Shop \|/.test(document.title)) document.title = meta.title + " | Sanjh Shringar";
   }
 
-  /* ---------- Collections: the Collection menu, mobile menu and shop tabs ----------
-     Built from the Wix Stores categories (SSWix.collections): the site's own collections in their usual
-     order, then any category made in the Wix dashboard, as soon as it has a product. The last list is
-     kept in this browser so the menu is right straight away on the next page. */
-  var DYN_KEY = "ss.collections";
+  /* ---------- Collections: the Collection menu, mobile menu, footer and shop tabs ----------
+     Built from the Wix Stores categories (SSWix.collections): every category with a product, under its
+     Wix name, in the Wix dashboard's order. The last list is kept in this browser so the menu is right
+     straight away on the next page; the links written into the pages are only for a first visit. */
+  var DYN_KEY = "ss.collections.v2";
   var dynCols = load(DYN_KEY, []);
   if (!Array.isArray(dynCols)) dynCols = [];
+  var ALL_COLS = { title: "All Collections" };
   function colInfo(key) {
-    if (COLS[key]) return COLS[key];
+    if (key === "all") return ALL_COLS;
     var d = dynCols.filter(function (c) { return c.key === key; })[0];
-    return d ? { title: d.name, eyebrow: "Shop by category", intro: d.intro || "" } : null;
+    return d ? { title: d.name, intro: d.intro || "" } : null;
   }
-  // In the order the categories have in the Wix dashboard; the site's own collections keep their names
   function menuCollections(list) {
-    return list.filter(function (c) { return c.key !== "all" && c.key !== "under-3k"; }).map(function (c) {
-      var k = COLS[c.key];
-      return k ? { key: c.key, label: k.nav || k.title, note: k.note || "" } : { key: c.key, label: c.name, note: "" };
-    });
+    return list.filter(function (c) { return c.key && c.key !== "all"; }).map(function (c) { return { key: c.key, label: c.name }; });
   }
   function renderCollections(list) {
     if (!list || !list.length) return;   // Wix didn't answer: keep the menu written into the page
@@ -141,29 +144,39 @@
     }).join("");
     var dnav = $(".drawer__nav");
     if (dnav) {
-      var old = $$("a[href^='/shop?c=']", dnav).filter(function (a) { return !/c=under-3k/.test(a.getAttribute("href")) && !a.closest("[data-nav-extra]"); });
+      var old = $$("a[href^='/shop?c=']", dnav).filter(function (a) { return !a.closest("[data-nav-extra]"); });
       if (old.length) {
         old[0].insertAdjacentHTML("beforebegin", items.map(function (c) {
-          return '<a href="' + href(c.key) + '">' + esc(c.label) + (c.note ? " <small>" + esc(c.note) + "</small>" : "") + "</a>";
+          return '<a href="' + href(c.key) + '">' + esc(c.label) + "</a>";
         }).join(""));
         old.forEach(function (a) { a.parentNode.removeChild(a); });
       }
     }
+    var foot = $("[data-footer-cols]");
+    if (foot) foot.innerHTML = items.map(function (c) {
+      return '<li><a href="' + href(c.key) + '">' + esc(c.label) + "</a></li>";
+    }).join("") + '<li><a href="/shop">Shop All</a></li>';
+    // Homepage tiles: each shows its collection's Wix name, and is hidden once Wix has no such collection
+    $$("[data-tile-col]").forEach(function (t) {
+      var c = list.filter(function (x) { return x.key === t.getAttribute("data-tile-col"); })[0];
+      t.hidden = !c;
+      var h = $("h2", t); if (c && h) h.textContent = c.name;
+    });
     var tabs = $("[data-shop-tabs]");
     if (tabs) {
       var cur = params.get("c") || "all";
       tabs.innerHTML = [{ key: "all", label: "All" }].concat(items).map(function (c) {
         return '<a role="tab" href="' + (c.key === "all" ? "/shop" : href(c.key)) + '" aria-selected="' + (c.key === cur) + '">' + esc(c.label) + "</a>";
       }).join("");
-      if (cur !== "all" && cur !== "wishlist" && !COLS[cur]) setShopMeta(colInfo(cur));
+      if (cur !== "all" && cur !== "wishlist") setShopMeta(colInfo(cur));
       // With more collections the tab bar scrolls: bring the open one into view
       var sel = $("a[aria-selected=true]", tabs);
       if (sel && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, sel.offsetLeft - tabs.offsetLeft - 24);
     }
   }
   /* Menu bar items after "Collection", from the Wix CMS collection "Navbar" (SS_WIX.navbarCollection).
-     A row's Category is matched to a Wix Stores category (or one of the site's own collections) and
-     links to that collection; otherwise its Link is used. No usable rows = the menu written in the page. */
+     A row's Category is matched to a Wix Stores category (by name or slug) and links to that
+     collection; otherwise its Link is used. No usable rows = the menu written in the page. */
   var NAV_KEY = "ss.navbar", navRows = load(NAV_KEY, []);
   if (!Array.isArray(navRows)) navRows = [];
   function squashName(s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }
@@ -171,10 +184,6 @@
     if (row.category) {
       var want = squashName(row.category), hit = null;
       dynCols.forEach(function (c) { if (!hit && (squashName(c.name) === want || squashName(c.key) === want)) hit = c.key; });
-      if (!hit) Object.keys(COLS).forEach(function (k) {
-        if (!hit && k !== "all" && [k, COLS[k].title, COLS[k].nav].some(function (n) { return n && squashName(n) === want; })) hit = k;
-      });
-      if (!hit && /^under3k$|^under3000$/.test(want)) hit = "under-3k";
       if (hit) return { href: "/shop?c=" + encodeURIComponent(hit), key: hit };
     }
     var l = row.link;
@@ -266,22 +275,11 @@
   if ($("[data-shop-grid]")) {
     $("[data-shop-grid]").innerHTML = skeletons(6);
     var initCol = params.get("c") || "all";
-    var initMeta = initCol === "wishlist" ? { title: "Your Wishlist", eyebrow: "Saved with love", intro: "The pieces you've fallen for." } : (colInfo(initCol) || COLS.all);
+    var initMeta = initCol === "wishlist" ? { title: "Your Wishlist" } : colInfo(initCol);
     setShopMeta(initMeta);
-    var initTabs = ["all", "bridal", "bridesmaids", "modest", "lehengas", "sarees", "indo-western", "blouses"];
-    $("[data-shop-tabs]").innerHTML = initTabs.map(function (t) {
-      return '<a role="tab" href="/shop' + (t === "all" ? "" : "?c=" + t) + '" aria-selected="' + (t === initCol) + '">' + COLS[t].title.replace("Lehengas Under ₹3k", "Under ₹3k").replace("All Collections", "All") + "</a>";
-    }).join("");
   }
   loadCollections();
   loadNavbar();
-  if ($("[data-shop-grid]")) {
-    var priceGroup = $("[data-filter-price]");
-    if (priceGroup && initCol === "under-3k") {
-      var u3k = $("input[name=price][value='0-3000']", priceGroup);
-      if (u3k) u3k.checked = true;
-    }
-  }
 
   /* ==========================================================================
      DATA
@@ -594,7 +592,7 @@
     // Photos come only from Wix: a CMS photo if set, otherwise a product photo from the matching
     // Wix Stores collection (never repeated on the page). Nothing is typed into the site.
     var used = {};
-    function inColl(p, c) { return !c || c === "all" || (p.cols || []).indexOf(c) > -1 || (c === "under-3k" && p.price <= 3000); }
+    function inColl(p, c) { return !c || c === "all" || (p.cols || []).indexOf(c) > -1; }
     function pick(c) {
       var list = P.filter(function (p) { return inColl(p, c); });
       for (var k = 0; k < 4; k++) for (var j = 0; j < list.length; j++) {
@@ -840,10 +838,7 @@
         || P.filter(function (p) { return p.h.indexOf(hs) === 0 || hs.indexOf(p.h) === 0 || slugify(p.name).indexOf(hs) === 0; })[0]
         || null;
     }
-    function inCol(p, c) {
-      if (c === "under-3k") return p.price <= 3000;
-      return !c || c === "all" || p.cols.indexOf(c) > -1;
-    }
+    function inCol(p, c) { return !c || c === "all" || p.cols.indexOf(c) > -1; }
     function hasChoices(p) { return LIVE ? (p.options || []).length > 0 : (p.sizes || []).length > 0; }
 
     /* ---------- Cards ---------- */
@@ -1753,9 +1748,7 @@
     }
     function priceLabel(r) { return r.min === 0 ? "Under " + inr(r.max) : r.max >= 999999 ? inr(r.min) + " & above" : inr(r.min) + " – " + inr(r.max); }
     function allCategories() {
-      var list = dynCols.length ? dynCols.map(function (c) { return { key: c.key, label: (COLS[c.key] && (COLS[c.key].nav || COLS[c.key].title)) || c.name }; })
-        : Object.keys(COLS).filter(function (k) { return k !== "all" && k !== "under-3k"; }).map(function (k) { return { key: k, label: COLS[k].nav || COLS[k].title }; });
-      return list.filter(function (c) { return c.key && c.key !== "all" && c.key !== "under-3k" && c.key !== "wishlist"; });
+      return menuCollections(dynCols);
     }
     function hsItems(raw) {
       var q = raw.trim().toLowerCase(), out = [];
@@ -1833,13 +1826,13 @@
     var col = params.get("c") || "all";
     var shopQ = (params.get("q") || "").trim().toLowerCase();
     var urlPrice = /^\d+-\d+$/.test(params.get("price") || "") ? params.get("price") : "";
-    var state = { sizes: [], price: urlPrice || (col === "under-3k" ? "0-3000" : "all"), sale: false, sort: "featured" };
+    var state = { sizes: [], price: urlPrice || "all", sale: false, sort: "featured" };
     // "Featured" = the order the products are arranged in, in this category in the Wix dashboard
     var featuredIds = null;
     function renderShop() {
       if (!shopGrid) return;
       var list = col === "wishlist" ? P.filter(function (p) { return wish.indexOf(p.h) > -1; })
-        : (col === "under-3k" ? P : P.filter(function (p) { return inCol(p, col); }));
+        : P.filter(function (p) { return inCol(p, col); });
       if (shopQ) list = list.filter(function (p) { return matchesQuery(p, shopQ); });
       if (state.sizes.length) list = list.filter(function (p) { return state.sizes.some(function (s) { return (p.sizes || []).indexOf(s) > -1 && (p.soldOut || []).indexOf(s) < 0; }); });
       if (state.price !== "all") { var r = state.price.split("-"); list = list.filter(function (p) { return p.price >= +r[0] && (r[0] === "0" || +r[1] >= 999999 ? p.price <= +r[1] : p.price < +r[1]); }); }
@@ -1856,25 +1849,6 @@
       shopGrid.innerHTML = list.map(card).join("");
       $("[data-shop-count]").textContent = list.length + (list.length === 1 ? " piece" : " pieces") + (shopQ ? ' for "' + params.get("q").trim() + '"' : "");
       $("[data-shop-empty]").hidden = list.length > 0;
-      if (col === "under-3k") {
-        var priceMetas = {
-          "0-3000": COLS["under-3k"],
-          "all": COLS.all,
-          "3000-10000": { title: "₹3,000 – ₹10,000", eyebrow: "Shop by price", intro: "Curated pieces between ₹3,000 and ₹10,000." },
-          "10000-999999": { title: "₹10,000 & above", eyebrow: "Shop by price", intro: "Bridal & couture pieces ₹10,000 and above." }
-        };
-        setShopMeta(priceMetas[state.price] || COLS.all);
-        var isU3k = state.price === "0-3000";
-        var allTab = $("[data-shop-tabs] a");
-        if (allTab) allTab.setAttribute("aria-selected", String(state.price === "all"));
-        $$("[data-nav]").forEach(function (a) {
-          var k = a.getAttribute("data-nav");
-          if (k === "under-3k" || k === "collection") {
-            if ((isU3k && k === "under-3k") || (!isU3k && k === "collection")) a.setAttribute("aria-current", "page");
-            else a.removeAttribute("aria-current");
-          }
-        });
-      }
       if (col === "wishlist" && !list.length) {
         $("[data-empty-title]").textContent = "Your wishlist is waiting";
         $("[data-empty-text]").textContent = "Tap the heart on any outfit to save it here.";
@@ -1902,14 +1876,14 @@
       $("input[name=sale]").addEventListener("change", function (e) { state.sale = e.target.checked; renderShop(); });
       $("[data-shop-sort]").addEventListener("change", function (e) { state.sort = e.target.value; renderShop(); });
       $("[data-clear-filters]").addEventListener("click", function () {
-        var defPrice = col === "under-3k" ? "0-3000" : "all";
+        var defPrice = "all";
         state = { sizes: [], price: defPrice, sale: false, sort: state.sort };
         $$("input[name=fsize], input[name=sale]").forEach(function (i) { i.checked = false; });
         $("input[name=price][value='" + defPrice + "']").checked = true;
         renderShop();
       });
       renderShop();
-      if (W && W.collectionOrder && col !== "all" && col !== "wishlist" && col !== "under-3k") {
+      if (W && W.collectionOrder && col !== "all" && col !== "wishlist") {
         W.collectionOrder(col).then(function (ids) { if (ids.length) { featuredIds = ids; renderShop(); } }).catch(function () { /* keep the store order */ });
       }
     }
@@ -2028,7 +2002,7 @@
       // The server already wrote the product's (or colour's) title; only fill it in if it didn't
       if (/^Product \|/.test(document.title)) document.title = p.name + " | Sanjh Shringar";
       var colKey = p.cols[0] || "all";
-      $("[data-pdp-col]").textContent = (colInfo(colKey) || COLS.all).title;
+      $("[data-pdp-col]").textContent = (colInfo(colKey) || ALL_COLS).title;
       $("[data-pdp-col]").href = "/shop" + (colKey === "all" ? "" : "?c=" + encodeURIComponent(colKey));
       $("[data-pdp-crumb]").textContent = p.name;
       $("[data-pdp-occasion]").textContent = p.occasion || "";

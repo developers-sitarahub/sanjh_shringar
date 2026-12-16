@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "broken-image",
+        "value": "*",
+        "files": [
+          "src/pages/index.html"
+        ],
+        "createdAt": "2026-12-16T05:55:43.763Z",
+        "reason": "Intentional: these <img> tags start hidden with no src and are filled at runtime from Wix (CMS photo or Wix Stores product photo) per the project's rule that all images come from Wix; hidden again if Wix has none"
+      }
+    ]
+  }
+}

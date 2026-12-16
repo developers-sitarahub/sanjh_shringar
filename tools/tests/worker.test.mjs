@@ -166,9 +166,7 @@ pg = await get("/product", wixStub([PRODUCT]).f);
 say(tag(pg.html, /<meta name="robots" content="([^"]*)"/).startsWith("noindex"), "/product with no product stays noindex");
 
 pg = await get("/shop?c=bridal", noWix);
-say(title(pg.html) === "Bridal Lehengas, Made to Measure | Sanjh Shringar" && tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === "https://www.sanjhshringar.com/shop?c=bridal", "collection pages get a search title and their own canonical");
-pg = await get("/shop?c=under-3k", noWix);
-say(title(pg.html) === "Lehengas Under ₹3,000 | Sanjh Shringar" && (tag(pg.html, /<meta name="description" content="([^"]*)"/) || "").startsWith("Embroidered lehengas"), "collection descriptions come from the collection's intro");
+say(pg.status === 200 && title(pg.html).startsWith("Shop"), "if Wix doesn't answer, a collection page still opens with the plain Shop title");
 pg = await get("/shop", noWix);
 say(tag(pg.html, /<link rel="canonical" href="([^"]*)"/) === "https://www.sanjhshringar.com/shop", "plain /shop keeps its own canonical");
 pg = await get("/", noWix);
@@ -231,7 +229,7 @@ say(ldOf(pg.html)[0]["@graph"][0]["@type"] === "Product", "a product with sizes 
 w = wixStub([PRODUCT, Object.assign({}, PRODUCT, { slug: "a&b", name: "A & B" }), COLOURED]);
 pg = await get("/sitemaps/site.xml", w.f);
 say(pg.status === 200 && pg.type.startsWith("application/xml") && pg.html.includes("<loc>" + PURL + "</loc><lastmod>2026-12-02</lastmod>")
-  && pg.html.includes("<loc>https://www.sanjhshringar.com/shop?c=bridal</loc>") && pg.html.includes("<loc>https://www.sanjhshringar.com/about</loc>")
+  && pg.html.includes("<loc>https://www.sanjhshringar.com/about</loc>")
   && pg.html.includes("product?p=a%26b") && pg.html.includes("<image:title>A &amp; B</image:title>"), "/sitemaps/site.xml lists pages, collections and every product");
 say(pg.html.includes("<loc>" + CURL + "</loc>") && pg.html.includes("<loc>" + CURL + "&amp;colour=Emerald</loc>") && pg.html.includes("<loc>" + CURL + "&amp;colour=Maroon</loc>")
   && pg.html.includes("<image:title>Coloured Lehenga – Emerald</image:title>") && !pg.html.includes("size="), "the sitemap lists each colour page too (but no size pages)");
@@ -401,7 +399,8 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
 {
   const cats = { categories: [
     { id: "a", name: "Sangeet", slug: "sangeet", itemCounter: 3 },
-    { id: "b", name: "Bridal", slug: "bridal", itemCounter: 2 },   // one of the site's own collections
+    { id: "b", name: "Bridal", slug: "bridal", itemCounter: 2, description: "<p>Heirloom lehengas for the pheras</p>" },
+    { id: "b2", name: "Bridal", slug: "bridal-1", itemCounter: 1 },   // same name: the same collection
     { id: "c", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2 },
     { id: "d", name: "Empty Edit", slug: "empty-edit", itemCounter: 0 },
     { id: "e", name: "Old Edit", slug: "old-edit", itemCounter: 4, visible: false }] };   // switched off in Wix
@@ -415,8 +414,14 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   r = await page("/shop?c=homepage-hero");
   say2(title(r.html).startsWith("Shop"), "homepage helper categories aren't shop pages");
   r = await page("/sitemaps/site.xml");
-  say2(r.html.includes("/shop?c=sangeet<") && r.html.split("c=bridal<").length === 2 && !r.html.includes("c=homepage-hero") && !r.html.includes("c=empty-edit") && !r.html.includes("c=old-edit"),
+  say2(r.html.includes("/shop?c=sangeet<") && r.html.split("c=bridal<").length === 2 && !r.html.includes("c=bridal-1") && !r.html.includes("c=homepage-hero") && !r.html.includes("c=empty-edit") && !r.html.includes("c=old-edit"),
     "the sitemap lists new categories with products, not the site's own ones twice, helpers, empty or switched-off ones");
+  r = await page("/shop?c=bridal");
+  say2(title(r.html) === "Bridal | Sanjh Shringar" && (r.html.match(/<meta name="description" content="([^"]*)"/) || [])[1].startsWith("Heirloom lehengas for the pheras.")
+    && r.html.includes('<link rel="canonical" href="https://www.sanjhshringar.com/shop?c=bridal">'),
+    "a collection page is titled with its Wix category name, described with its Wix description, at its own address");
+  const moved = await worker.fetch(new Request("https://example.test/shop?c=modest&price=0-3000"), {}, {}, f);
+  say2(moved.status === 301 && moved.headers.get("Location") === "/shop?c=modest-edit&price=0-3000", "an old collection address moves permanently to the Wix category's address");
   r = await page("/shop?c=old-edit");
   say2(title(r.html).startsWith("Shop"), "a category switched off in Wix gets no shop page title");
 }
