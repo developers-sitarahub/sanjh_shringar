@@ -52,7 +52,7 @@ window.SS_WIX = {
   /* Map the site's collections to your Wix Stores category names
      (matching ignores case, spaces and symbols). */
   categories: {
-    "bridal":       ["Bridal", "Wedding Collection"],
+    "bridal":       ["Bridal"],
     "bridesmaids":  ["Bridesmaids"],
     "modest":       ["Modest Edit"],
     "lehengas":     ["Lehengas"],

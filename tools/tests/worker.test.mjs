@@ -401,7 +401,7 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
 {
   const cats = { categories: [
     { id: "a", name: "Sangeet", slug: "sangeet", itemCounter: 3 },
-    { id: "b", name: "Wedding Collection", slug: "wedding-collection", itemCounter: 2 },   // part of "bridal"
+    { id: "b", name: "Bridal", slug: "bridal", itemCounter: 2 },   // one of the site's own collections
     { id: "c", name: "Homepage Hero", slug: "homepage-hero", itemCounter: 2 },
     { id: "d", name: "Empty Edit", slug: "empty-edit", itemCounter: 0 },
     { id: "e", name: "Old Edit", slug: "old-edit", itemCounter: 4, visible: false }] };   // switched off in Wix
@@ -415,7 +415,7 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   r = await page("/shop?c=homepage-hero");
   say2(title(r.html).startsWith("Shop"), "homepage helper categories aren't shop pages");
   r = await page("/sitemaps/site.xml");
-  say2(r.html.includes("/shop?c=sangeet<") && !r.html.includes("c=wedding-collection") && !r.html.includes("c=homepage-hero") && !r.html.includes("c=empty-edit") && !r.html.includes("c=old-edit"),
+  say2(r.html.includes("/shop?c=sangeet<") && r.html.split("c=bridal<").length === 2 && !r.html.includes("c=homepage-hero") && !r.html.includes("c=empty-edit") && !r.html.includes("c=old-edit"),
     "the sitemap lists new categories with products, not the site's own ones twice, helpers, empty or switched-off ones");
   r = await page("/shop?c=old-edit");
   say2(title(r.html).startsWith("Shop"), "a category switched off in Wix gets no shop page title");

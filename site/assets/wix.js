@@ -257,7 +257,7 @@
   }
 
   /* ---------- Collections = Wix Stores categories ----------
-     The site's own collections (CFG.categories: "bridal" -> Bridal / Wedding Collection, …) keep their
+     The site's own collections (CFG.categories: "bridal" -> Bridal, …) keep their
      keys. Any other category made in the Wix dashboard becomes a collection by itself, keyed by its Wix
      slug (/shop?c=<slug>), and shows in the Collection menu as soon as it has a product. Not listed:
      the homepage helper categories ("Homepage …") and "All Products". */
