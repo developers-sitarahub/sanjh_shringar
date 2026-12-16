@@ -9,12 +9,14 @@ BODY: home
    • the banner: CMS "Home Banners" (one row per banner, they slide; Image, Link, Sort Order, Show).
      With no rows there, Homepage Content row "hero.image" is the single banner; "hero.title" and
      "hero.button" are the words shown when its tickbox is ticked
-   • data-home-hero / data-home-list / data-category: products from those Wix Stores categories
+   • tiles: CMS "Homepage Tiles" (Category, Sort Order, Show; the picture is the category's own image)
+   • product lists (data-cms-picks): CMS "Homepage Wedding Edit", "Homepage Bridal Circle",
+     "Homepage Lookbook"; empty = their collection (data-collection / data-home-fallback)
    • the #SanjhShringarBride row and reviews: CMS "Brides"; reels: CMS "Reels"
    • data-price-of="slug": live price of that product
 -->
 <!-- ============ HERO BANNER (one image for every screen, shown whole in its own shape) ============ -->
-<section class="x-banner text-off" data-home-hero="Homepage Hero" data-home-fallback="bridal" data-cms-section="hero">
+<section class="x-banner text-off" data-home-hero data-home-fallback="bridal" data-cms-section="hero">
   <a href="/shop?c=bridal" class="x-banner__link" data-cms-href="hero.image">
     <picture>
       <img alt="" fetchpriority="high" data-hero-img data-cms-img="hero.image" data-whole hidden>

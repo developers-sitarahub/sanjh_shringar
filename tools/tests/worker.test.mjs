@@ -422,6 +422,11 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
     "a collection page is titled with its Wix category name, described with its Wix description, at its own address");
   const moved = await worker.fetch(new Request("https://example.test/shop?c=modest&price=0-3000"), {}, {}, f);
   say2(moved.status === 301 && moved.headers.get("Location") === "/shop?c=modest-edit&price=0-3000", "an old collection address moves permanently to the Wix category's address");
+  const merged = await worker.fetch(new Request("https://example.test/shop?c=reception"), {}, {}, f);
+  const renamed = await worker.fetch(new Request("https://example.test/shop?c=pre-drapped-saree"), {}, {}, f);
+  say2(merged.status === 301 && merged.headers.get("Location") === "/shop?c=cocktail-and-reception"
+    && renamed.status === 301 && renamed.headers.get("Location") === "/shop?c=pre-draped-sarees",
+    "a category merged or renamed in Wix keeps its old address working (moves permanently to the current one)");
   r = await page("/shop?c=old-edit");
   say2(title(r.html).startsWith("Shop"), "a category switched off in Wix gets no shop page title");
 }

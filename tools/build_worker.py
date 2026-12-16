@@ -2,7 +2,7 @@
 storefront clean URLs on Wix-managed headless hosting.
 
     /shop?c=bridal     -> the Shop page (query string kept); old collection addresses
-                          (/shop?c=modest, sarees, blouses) move permanently to the Wix category's
+                          (/shop?c=modest, sarees, reception, …) move permanently to the current one
     /product?p=...     -> the Product page
     /about /contact /policies
     /reel-cover/<id>   -> that Instagram reel's cover image, fetched live from Instagram
@@ -37,8 +37,10 @@ SITE_URL = "https://www.sanjhshringar.com"   # same as tools/build.py
 SEO_TAIL = " Made to your measurements, with free video-call styling."
 
 # Collections are the Wix Stores categories: /shop?c=<Wix slug>, titled with the Wix category name.
-# Addresses used before that move permanently to the category's Wix address.
-OLD_COLLECTION_KEYS = {"modest": "modest-edit", "sarees": "drape-sarees", "blouses": "designer-blouses"}
+# Addresses used before that, and those of categories since merged or renamed in Wix, move permanently
+# to the current one.
+OLD_COLLECTION_KEYS = {"modest": "modest-edit", "sarees": "pre-draped-sarees", "drape-sarees": "pre-draped-sarees",
+                       "pre-drapped-saree": "pre-draped-sarees", "lehengas-1": "lehengas", "reception": "cocktail-and-reception"}
 
 NOT_FOUND = """<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Page not found | Sanjh Shringar</title><meta name="robots" content="noindex"><link rel="icon" href="/assets/favicon.png">

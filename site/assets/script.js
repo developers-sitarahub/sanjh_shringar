@@ -22,9 +22,10 @@
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var slugify = function (s) { return String(s || "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""); };
   var params = new URLSearchParams(location.search);
-  // Collections are the Wix Stores categories, at /shop?c=<Wix slug>. Addresses used before that
-  // (shared links, saved bookmarks) are moved to the category's Wix address.
-  var OLD_COLLECTION_KEYS = { modest: "modest-edit", sarees: "drape-sarees", blouses: "designer-blouses" };
+  // Collections are the Wix Stores categories, at /shop?c=<Wix slug>. Addresses used before that, and those
+  // of categories since merged or renamed in Wix (shared links, saved bookmarks), move to the current one.
+  var OLD_COLLECTION_KEYS = { modest: "modest-edit", sarees: "pre-draped-sarees", "drape-sarees": "pre-draped-sarees",
+    "pre-drapped-saree": "pre-draped-sarees", "lehengas-1": "lehengas", reception: "cocktail-and-reception" };
   if (OLD_COLLECTION_KEYS[params.get("c")] && /^\/shop/.test(location.pathname)) {
     params.set("c", OLD_COLLECTION_KEYS[params.get("c")]);
     try { history.replaceState(null, "", location.pathname + "?" + params.toString() + location.hash); } catch (e) { /* old browser */ }
@@ -565,10 +566,6 @@
   /* ==========================================================================
      WIX-MANAGED CONTENT  (see the note at the top of src/pages/index.html)
      ========================================================================== */
-  function inCat(p, name) {
-    var want = slugify(name);
-    return (p.catNames || []).some(function (n) { return slugify(n) === want; });
-  }
   function findProduct(P, h) {
     var hs = slugify(h);
     return P.filter(function (p) { return p.h === h || p.h === hs; })[0]
@@ -650,11 +647,10 @@
     var bImg = $(".x-banner [data-hero-img]");
     var bTitle = $(".x-banner .x-banner__title");
     if (bImg && !bImg.alt && bTitle) bImg.alt = bTitle.textContent.replace(/\s+/g, " ").trim();
-    // Hero dress: the "Homepage Hero" category, else the first piece in its collection (Bridal)
+    // Hero dress (only when Wix has no banner): the first piece in its collection (Bridal)
     var hero = $("[data-home-hero]");
     if (hero) {
-      var hp = P.filter(function (p) { return inCat(p, hero.getAttribute("data-home-hero")); })[0]
-        || P.filter(function (p) { return inColl(p, hero.getAttribute("data-home-fallback")) && p.images[0]; })[0];
+      var hp = P.filter(function (p) { return inColl(p, hero.getAttribute("data-home-fallback")) && p.images[0]; })[0];
       if (hp) {
         var hImg = $("[data-hero-img]", hero);
         if (hImg && !get("hero.image", "image") && hp.images[0]) {
