@@ -353,8 +353,21 @@
     });
   }));
   // Homepage tiles from the Wix CMS "Homepage Tiles" table, with the collections they link to
+  // and each tile category's product order as arranged in Wix Stores (the tile shows product no. 1)
+  var squashKey = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); };
+  function tileCol(t, cols) {
+    return cols.filter(function (c) { return t.categoryId && (c.ids || []).indexOf(t.categoryId) > -1; })[0]
+      || (!t.categoryId && cols.filter(function (c) { return squashKey(c.name) === squashKey(t.category) || c.key === t.category; })[0]) || null;
+  }
   var tilesP = W && W.loadTiles && $(".x-tiles")
-    ? Promise.all([W.loadTiles((window.SS_WIX || {}).tilesCollection), W.collections()]).catch(function (e) {
+    ? Promise.all([W.loadTiles((window.SS_WIX || {}).tilesCollection), W.collections()]).then(function (r) {
+        var keys = $$("[data-tile-col]").map(function (el) { return el.getAttribute("data-tile-col"); });
+        r[0].forEach(function (t) { var c = tileCol(t, r[1]); if (c && keys.indexOf(c.key) < 0) keys.push(c.key); });
+        return Promise.all(keys.map(function (k) { return W.collectionOrder(k).catch(function () { return []; }); })).then(function (lists) {
+          var order = {}; keys.forEach(function (k, i) { order[k] = lists[i]; });
+          return [r[0], r[1], order];
+        });
+      }).catch(function (e) {
         console.warn("[Sanjh Shringar] Homepage tiles unavailable:", e.message);
         return null;
       })
@@ -665,19 +678,29 @@
       }
     }
 
-    // Category tiles picked in the CMS: each row's Wix category, with the picture set on that category in
-    // Wix Stores (a category with no picture: a photo of one of its products).
+    // A tile's picture: the product in position 1 of its category, as arranged in Wix Stores (Categories ->
+    // the category -> drag products). When that product already fills another tile, another of its photos.
+    function tilePhoto(key) {
+      var ids = (tilesCMS && tilesCMS[2] && tilesCMS[2][key]) || [];
+      for (var i = 0; i < ids.length; i++) {
+        var p = P.filter(function (x) { return x.id === ids[i] && x.images.length; })[0];
+        if (!p) continue;   // sold out or hidden: the next one in the order
+        var src = p.images.filter(function (u) { return !used[u]; })[0] || p.images[0];
+        used[src] = 1;
+        return { p: p, src: src };
+      }
+      return pick(key);
+    }
+    // Category tiles picked in the CMS ("Homepage Tiles": Category, Sort Order, Show).
     // No rows = the tiles written into the page, with the same pictures.
     var tileBox = $(".x-tiles");
     if (tileBox && tilesCMS && tilesCMS[0] && tilesCMS[0].length) {
-      var sq = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); };
       var delays = [0, 80, 160, 80, 160];
       var tiles = tilesCMS[0].map(function (t) {
-        var col = tilesCMS[1].filter(function (c) { return t.categoryId && (c.ids || []).indexOf(t.categoryId) > -1; })[0]
-          || (!t.categoryId && tilesCMS[1].filter(function (c) { return sq(c.name) === sq(t.category) || c.key === t.category; })[0]);
+        var col = tileCol(t, tilesCMS[1]);
         if (!col) return null;
-        var f = col.image ? null : pick(col.key);
-        return { col: col, src: col.image || (f ? f.src : ""), alt: f ? f.p.name : col.name };
+        var f = tilePhoto(col.key);
+        return { col: col, src: f ? f.src : "", alt: f ? f.p.name : col.name };
       }).filter(Boolean).slice(0, 5);
       if (tiles.length) tileBox.innerHTML = tiles.map(function (t, i) {
         return '<a href="/shop?c=' + encodeURIComponent(t.col.key) + '" class="x-tile' + (i === 0 ? " x-tile--lg" : "") + ' reveal"' +
@@ -687,13 +710,11 @@
       }).join("");
     }
 
-    // Empty CMS photo slots: the picture set on the slot's Wix category, else a photo from its products
+    // Empty CMS photo slots: a photo from the slot's Wix collection (a tile: its product no. 1)
     $$("[data-cms-img][data-img-fallback]").forEach(function (el) {
       if (!el.hidden) return;
       var key = el.getAttribute("data-img-fallback");
-      var col = tilesCMS && tilesCMS[1] && tilesCMS[1].filter(function (c) { return c.key === key; })[0];
-      if (col && col.image) { el.src = col.image; el.alt = el.alt || col.name; el.hidden = false; return; }
-      var f = pick(key);
+      var f = el.closest("[data-tile-col]") ? tilePhoto(key) : pick(key);
       if (f) { el.src = f.src; el.alt = el.alt || f.p.name; el.hidden = false; }
     });
 

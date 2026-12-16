@@ -630,8 +630,8 @@
   }
 
   /* ---------- Homepage tiles (CMS collection "Homepage Tiles") ----------
-     One row per tile: Category (picked from the Wix Stores categories; the tile shows its name and the picture
-     set on it in Wix Stores), Sort Order, Show, and Tile Name (the row's name in the CMS; also matched to a
+     One row per tile: Category (picked from the Wix Stores categories; the tile shows its name and a photo of
+     its product no. 1 in Wix Stores), Sort Order, Show, and Tile Name (the row's name in the CMS; also matched to a
      category name when Category is empty). Returns [{ categoryId, category }] in order, hidden rows left out. */
   function loadTiles(collectionId) { return cached("loadTiles:" + collectionId, function () { return loadTilesLive(collectionId); }); }
   function loadTilesLive(collectionId) {
