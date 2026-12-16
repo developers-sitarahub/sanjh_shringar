@@ -53,6 +53,12 @@ global.fetch = async (url, opts = {}) => {
     { id: "c5", name: "Haldi And Mehendi", slug: "haldi-and-mehendi", itemCounter: 1, visible: true, parentCategory: { index: 5 } },
     { id: "c6", name: "Sangeet", slug: "sangeet", itemCounter: 3, visible: true, parentCategory: { index: 2 } },
     { id: "c7", name: "Designer Blouses", slug: "designer-blouses", itemCounter: 0, visible: false, parentCategory: { index: 4 } }] });
+  if (u.pathname === "/stores/v3/products/search" && body && body.search && body.search.sort) {
+    const by = body.search.sort[0];
+    if (by.fieldName !== "allCategoriesInfo.categories.index" || by.selectItemsBy[0]["allCategoriesInfo.categories.id"] !== "c1"
+      || body.search.filter["allCategoriesInfo.categories"].$matchItems[0].id.$in[0] !== "c1") throw new Error("order not sorted by the position in the category");
+    return ok({ products: [{ id: "p9" }, { id: "p1" }], pagingMetadata: { hasNext: false } });
+  }
   if (u.pathname === "/stores/v3/products/search") return ok({ products: [product, allGone], pagingMetadata: { hasNext: false } });
   if (u.pathname === "/stores/v3/products/slug/enter-style") return ok({ product: Object.assign({}, product, { slug: "enter-style", infoSections: [],
     plainDescription: "<p>Soft florals for day weddings.</p><p><strong>Care</strong></p><p>Dry clean only.</p><p>Store folded.</p><h3>Shipping</h3><p>Ships in 3 weeks.</p><p><span style=\"font-weight: 700\">Group orders</span><br>Message us for 4+.</p>" }) });
@@ -137,7 +143,6 @@ global.fetch = async (url, opts = {}) => {
     if (body.callbacks.cartPageUrl !== "https://sanjh.wix-site-host.com/order?checkout=cancelled&via=bag") throw new Error("back-to-bag does not go to the cancelled page");
     return ok({ redirectSession: { fullUrl: "https://checkout.wix.com/xyz" } });
   }
-  if (u.pathname === "/categories/v1/categories/c1/list-items") return ok({ items: [{ catalogItemId: "p9" }, { catalogItemId: "p1" }], pagingMetadata: { hasNext: false } });
   return ok({ message: "not mocked " + u.pathname }, 404);
 };
 global.URL = URL;

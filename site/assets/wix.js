@@ -301,15 +301,19 @@
 
   /* Product order as arranged in the Wix dashboard (Categories → a category → drag products).
      categoryItems(id) -> product ids in that order; collectionOrder(key) -> the order for a site
-     collection (its categories one after another). */
+     collection (its categories one after another).
+     The order is each product's position in the category, as Wix's own store sorts it (the category's
+     "list-items" list is not kept in that order, so it is not used). */
   function categoryItems(id) {
-    return cached("items:" + id, function () {
+    return cached("order:" + id, function () {
       var out = [];
       function page(cursor) {
-        return req("/categories/v1/categories/" + encodeURIComponent(id) + "/list-items", { body: {
-          treeReference: { appNamespace: "@wix/stores" }, cursorPaging: cursor ? { limit: 100, cursor: cursor } : { limit: 100 } } })
+        return req("/stores/v3/products/search", { body: { search: {
+          filter: { "allCategoriesInfo.categories": { $matchItems: [{ id: { $in: [id] } }] } },
+          sort: [{ fieldName: "allCategoriesInfo.categories.index", selectItemsBy: [{ "allCategoriesInfo.categories.id": id }] }],
+          cursorPaging: cursor ? { limit: 100, cursor: cursor } : { limit: 100 } } } })
           .then(function (r) {
-            out = out.concat(((r && r.items) || []).map(function (i) { return i.catalogItemId; }).filter(Boolean));
+            out = out.concat(((r && r.products) || []).map(function (p) { return p.id; }).filter(Boolean));
             var m = r && r.pagingMetadata, next = m && m.cursors && m.cursors.next;
             return next && m.hasNext !== false ? page(next) : out;
           });
