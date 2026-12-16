@@ -276,7 +276,7 @@
     var c = catByName[norm(name)];
     return (c && c.slug) || "";
   }
-  // [{ key, name, count, intro }] in the Wix dashboard's category order.
+  // [{ key, name, count, intro, ids }] in the Wix dashboard's category order; ids = its Wix category ids.
   // count = products a visitor can see (Wix's own count includes hidden products), so a category whose
   // products are all hidden isn't listed.
   function collections() {
@@ -287,9 +287,10 @@
         return ((a.parentCategory || {}).index || 0) - ((b.parentCategory || {}).index || 0);
       }).forEach(function (c) {
         var key = categoryKey(c.name);
-        if (!key || seen[key] || !shown[key]) return;
+        if (!key || !shown[key]) return;
+        if (seen[key]) { seen[key].ids.push(c._id || c.id); return; }
         seen[key] = { key: key, name: String(c.name).trim(), count: shown[key],
-          intro: typeof c.description === "string" ? strip(c.description) : "" };
+          intro: typeof c.description === "string" ? strip(c.description) : "", ids: [c._id || c.id] };
         out.push(seen[key]);
       });
       return out;
@@ -627,8 +628,9 @@
   }
 
   /* ---------- Homepage tiles (CMS collection "Homepage Tiles") ----------
-     One row per tile: Category (a Wix Stores category name), Product (its first photo fills the tile),
-     Sort Order, Show. Returns [{ category, productId }] in order, hidden rows left out. */
+     One row per tile: Category (picked from the Wix Stores categories), Product (its first photo fills the
+     tile), Sort Order, Show, and Tile Name (the row's name in the CMS; also matched to a category name when
+     Category is empty). Returns [{ categoryId, category, productId }] in order, hidden rows left out. */
   function loadTiles(collectionId) { return cached("loadTiles:" + collectionId, function () { return loadTilesLive(collectionId); }); }
   function loadTilesLive(collectionId) {
     if (!collectionId) return Promise.resolve([]);
@@ -637,17 +639,18 @@
         return ((r && r.dataItems) || []).map(function (it, idx) {
           var d = it.data || {}, f = {};
           Object.keys(d).forEach(function (k) { f[norm(k)] = d[k]; });
-          var ref = f.product;
+          var refId = function (ref) { return String((ref && typeof ref === "object" ? (ref._id || ref.id) : ref) || ""); };
           var order = Number(f.sortorder);
           return {
-            category: String(f.title || f.category || "").trim(),
-            productId: String((ref && typeof ref === "object" ? (ref._id || ref.id) : ref) || ""),
+            categoryId: refId(f.category),
+            category: String(f.title || "").trim(),
+            productId: refId(f.product),
             show: f.show !== false && !/^(no|false|hide|0)$/i.test(String(f.show)),
             order: isNaN(order) ? 1e6 + idx : order
           };
-        }).filter(function (t) { return t.show && t.category; })
+        }).filter(function (t) { return t.show && (t.categoryId || t.category); })
           .sort(function (a, b) { return a.order - b.order; })
-          .map(function (t) { return { category: t.category, productId: t.productId }; });
+          .map(function (t) { return { categoryId: t.categoryId, category: t.category, productId: t.productId }; });
       });
   }
 

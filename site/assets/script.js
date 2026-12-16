@@ -669,16 +669,18 @@
       }
     }
 
-    // Category tiles picked in the CMS: each row's category (by its Wix name) and product photo.
+    // Category tiles picked in the CMS: each row's Wix category and the photo of its product. Only a product
+    // from that category is used; otherwise (or with none picked) the photo comes from the category itself.
     // No rows = the tiles written into the page, with a photo from each tile's collection.
     var tileBox = $(".x-tiles");
     if (tileBox && tilesCMS && tilesCMS[0] && tilesCMS[0].length) {
       var sq = function (s) { return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, ""); };
       var delays = [0, 80, 160, 80, 160];
       var tiles = tilesCMS[0].map(function (t) {
-        var col = tilesCMS[1].filter(function (c) { return sq(c.name) === sq(t.category) || c.key === t.category; })[0];
+        var col = tilesCMS[1].filter(function (c) { return t.categoryId && (c.ids || []).indexOf(t.categoryId) > -1; })[0]
+          || (!t.categoryId && tilesCMS[1].filter(function (c) { return sq(c.name) === sq(t.category) || c.key === t.category; })[0]);
         if (!col) return null;
-        var p = P.filter(function (x) { return x.id === t.productId && x.images[0]; })[0];
+        var p = P.filter(function (x) { return x.id === t.productId && x.images[0] && (x.cols || []).indexOf(col.key) > -1; })[0];
         var src = p ? p.images[0] : ((pick(col.key) || {}).src || "");
         if (src) used[src] = 1;
         return { col: col, src: src, alt: p ? p.name : col.name };

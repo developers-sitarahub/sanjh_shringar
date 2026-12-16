@@ -79,8 +79,8 @@ global.fetch = async (url, opts = {}) => {
   }
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "HomeTiles") return ok({ dataItems: [
     { data: { title: "Bridesmaids", product: "p2", sortOrder: 2, show: true } },
-    { data: { title: "Bridal", product: { _id: "p1", name: "Maroon" }, sortOrder: 1, show: true } },
-    { data: { title: "Hidden", product: "p3", sortOrder: 3, show: false } },
+    { data: { title: "Tile one", category: "c1", product: { _id: "p1", name: "Maroon" }, sortOrder: 1, show: true } },
+    { data: { title: "Hidden", category: "c5", product: "p3", sortOrder: 3, show: false } },
     { data: { product: "p4", sortOrder: 4 } }] });
   if (u.pathname === "/wix-data/v2/items/query" && body.dataCollectionId === "WeddingEdit") {
     if (!(body.referencedItemOptions || []).some((o) => o.fieldName === "products")) throw new Error("picked products not requested");
@@ -155,6 +155,7 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
     "every Wix category with products a visitor can see is a collection, in the dashboard's order; helpers, All Products, empty ones and ones with only hidden products (Sangeet here) are left out");
   assert(!cols.some(c => c.key === "wedding-collection"), "a category switched off in Wix is not a collection");
   assert(cols[0].count === 1 && cols[0].name === "Bridal" && cols[1].name === "Haldi And Mehendi", "collections carry their Wix category names; counts are visible products");
+  assert(cols[0].ids.join() === "c1" && cols[1].ids.join() === "c5", "collections carry their Wix category ids (for categories picked in the CMS)");
   assert((await W.collectionOrder("bridal")).join() === "p9,p1", "a collection's Featured order is the order arranged in Wix");
   assert(W.inOrder([{ id: "p1" }, { id: "x" }, { id: "p9" }], ["p9", "p1"]).map(x => x.id).join() === "p9,p1,x", "products follow the Wix order; others keep their place after them");
   assert(p.price === 14665 && p.was === 16665, "price and compare-at price mapped");
@@ -188,8 +189,8 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(nav.length === 2 && nav[0].label === "New Drops" && nav[0].category === "New Drops" && nav[1].link === "/about",
     "menu bar items come from the Navbar CMS rows in Sort Order, hidden and empty rows left out");
   const tiles = await W.loadTiles("HomeTiles");
-  assert(tiles.map(t => t.category + ":" + t.productId).join() === "Bridal:p1,Bridesmaids:p2",
-    "homepage tiles come from the Homepage Tiles CMS rows in Sort Order; hidden rows and rows with no category left out");
+  assert(tiles.map(t => t.categoryId + "/" + t.category + ":" + t.productId).join() === "c1/Tile one:p1,/Bridesmaids:p2",
+    "homepage tiles come from the Homepage Tiles CMS rows in Sort Order, with their picked category; hidden rows and rows with no category left out");
   const picks = await W.loadPicks("WeddingEdit");
   assert(picks.title === "The Wedding Edit" && picks.productIds.join() === "p9,p1", "a homepage list's products are the ones picked in its CMS table, in order");
   assert((await W.loadPicks("EmptyPicks")) === null && (await W.loadPicks("")) === null, "an empty or unset picks table -> nothing picked (the section uses its collection)");
