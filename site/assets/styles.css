@@ -1053,9 +1053,36 @@ ol.pol-list li::before { content: counter(pol-step); left: 0; top: 0; width: 26p
 .rail-btn:hover:not(:disabled) { background: var(--maroon); border-color: var(--maroon); color: var(--ivory); }
 .rail-btn:disabled { opacity: .35; cursor: default; }
 .x-head__ctrl .x-link { margin-right: 12px; }
-@media (max-width: 1080px) { .rail { --per: 3; } }
-@media (max-width: 760px) { .rail { --per: 1.6; } .rail-btn { display: none; } .x-head__ctrl .x-link { margin-right: 0; } }
-@media (max-width: 420px) { .rail { --per: 1.3; } }
+@media (max-width: 1080px) { .rail, .rail-loop { --per: 3; } }
+@media (max-width: 760px) { .rail, .rail-loop { --per: 1.6; } .rail-btn { display: none; } .x-head__ctrl .x-link { margin-right: 0; } }
+@media (max-width: 420px) { .rail, .rail-loop { --per: 1.3; } }
+
+/* Looping rail (The Wedding Edit): glides left on its own when the cards don't all fit; an arrow on each side,
+   level with the middle of the photos (cards are 3:4, so that's 2/3 of a column's width down) */
+.rail-loop {
+  --inset: max(var(--gutter), calc((100cqw - var(--container)) / 2 + var(--gutter)));
+  --gap: clamp(14px, 1.6vw, 24px);
+  --per: 4;
+  --colw: calc((100cqw - 2 * var(--inset) - (var(--per) - 1) * var(--gap)) / var(--per));
+  position: relative;
+}
+.rail.is-looping { scroll-snap-type: none; }
+.rail-loop__btn {
+  position: absolute; z-index: 2; top: calc(4px + var(--colw) * 2 / 3 - 22px);
+  width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+  background: rgba(255, 248, 250, .92); color: var(--maroon-ink); border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm); backdrop-filter: blur(6px);
+  transition: background var(--dur-fast), color var(--dur-fast), border-color var(--dur-fast), transform var(--dur-fast);
+}
+.rail-loop__btn[hidden] { display: none; }
+.rail-loop__btn:hover { background: var(--maroon); border-color: var(--maroon); color: var(--ivory); }
+.rail-loop__btn:active { transform: scale(.94); }
+.rail-loop__btn:focus-visible { outline: 2px solid var(--maroon); outline-offset: 3px; }
+/* Outside the cards where the page has room, over their edges where it doesn't (phones) */
+.rail-loop__btn--prev { left: max(6px, calc(var(--inset) - 62px)); }
+.rail-loop__btn--next { right: max(6px, calc(var(--inset) - 62px)); }
+/* Phones: no arrows, the row is swiped with a finger (it still glides on its own between swipes) */
+@media (max-width: 760px) { .rail-loop__btn { display: none; } }
 @media (max-width: 760px) { .x-section--rail .x-head { row-gap: 4px; margin-bottom: 24px; } }
 
 /* Cards: cleaner */

@@ -922,12 +922,94 @@
       picksP.then(function () {
         var c = g.getAttribute("data-collection"), n = countFor(g, C);
         var list = pickedFor(g, P);
+        // A looping row shows every product picked in the CMS, in the order picked there
+        if (list.length && g.hasAttribute("data-loop")) n = 24;
         if (!list.length) list = P.filter(function (p) { return inCol(p, c); });
         if (!list.length) { g.innerHTML = ""; hideSection(g); return; }
         g.innerHTML = list.slice(0, n).map(card).join("");
+        if (g.hasAttribute("data-loop")) loopRail(g);
         observeReveals();
       });
     });
+
+    /* ---------- Looping rail (The Wedding Edit) ----------
+       When the cards don't all fit, a copy of them follows the originals and the row glides left forever:
+       once it has moved one full set along it jumps back by that much, which looks the same. It stops while
+       the pointer is on it, something in it has keyboard focus, it's off screen or the tab is hidden, and
+       for a few seconds after a swipe or an arrow press. With reduced motion it never moves on its own.
+       The arrows step one card back or forward, also looping. */
+    function loopRail(rail) {
+      var wrap = rail.closest(".rail-loop");
+      var btns = wrap ? $$("[data-loop-dir]", wrap) : [];
+      var originals = $$(":scope > .card", rail);
+      var SPEED = 28;                         // pixels per second
+      var pos = 0, setW = 0, last = 0, raf = 0, tween = null, holdUntil = 0, hover = false, focusIn = false, seen = true, wrote = -1;
+      function step() { var c = originals[0]; return c ? c.getBoundingClientRect().width + parseFloat(getComputedStyle(rail).columnGap || 0) : 300; }
+      function clearCopies() { $$(":scope > [data-loop-copy]", rail).forEach(function (el) { rail.removeChild(el); }); }
+      function setup() {
+        clearCopies();
+        var fits = rail.scrollWidth <= rail.clientWidth + 2;
+        btns.forEach(function (b) { b.hidden = fits; });
+        rail.classList.toggle("is-looping", !fits);
+        if (fits) { stop(); setW = 0; return; }
+        setW = step() * originals.length;
+        originals.forEach(function (el) {
+          var k = el.cloneNode(true);
+          k.setAttribute("data-loop-copy", ""); k.setAttribute("aria-hidden", "true");
+          $$("a, button", k).forEach(function (f) { f.setAttribute("tabindex", "-1"); });
+          rail.appendChild(k);
+        });
+        pos = rail.scrollLeft % setW;
+        start();
+      }
+      function put() {
+        pos = ((pos % setW) + setW) % setW;
+        wrote = Math.round(pos);
+        rail.scrollLeft = pos;
+      }
+      function moving() { return !reduceMotion && !hover && !focusIn && seen && !document.hidden && Date.now() > holdUntil; }
+      function frame(t) {
+        raf = requestAnimationFrame(frame);
+        var dt = last ? Math.min((t - last) / 1000, 0.25) : 0; last = t;
+        if (tween) {
+          var k = Math.min((t - tween.t0) / tween.dur, 1), e = 1 - Math.pow(1 - k, 3);
+          pos = tween.from + (tween.to - tween.from) * e;
+          if (k >= 1) tween = null;
+          put();
+        } else if (moving()) { pos += SPEED * dt; put(); }
+      }
+      function start() { if (!raf) { last = 0; raf = requestAnimationFrame(frame); } }
+      function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; }
+      // Arrows: one card back or forward, then a short pause before gliding again
+      btns.forEach(function (b) {
+        b.addEventListener("click", function () {
+          if (!setW) return;
+          var dir = +b.getAttribute("data-loop-dir"), s = step();
+          var from = tween ? tween.to : pos;
+          var to = Math.round(from / s) * s + dir * s;      // land on a card edge
+          holdUntil = Date.now() + 4000;
+          if (reduceMotion) { tween = null; pos = to; put(); return; }
+          tween = { from: pos, to: to, t0: performance.now(), dur: 520 };
+        });
+      });
+      // A swipe or trackpad scroll by the visitor: follow it, and wait before gliding again
+      // Near either end it jumps a whole set (the copy looks the same), so a swipe never runs out of row.
+      rail.addEventListener("scroll", function () {
+        if (!setW || tween || Math.abs(rail.scrollLeft - wrote) <= 2) return;
+        var x = rail.scrollLeft, max = rail.scrollWidth - rail.clientWidth;
+        if (x > max - 40) x -= setW; else if (x < 40) x += setW;
+        if (x !== rail.scrollLeft) { wrote = Math.round(x); rail.scrollLeft = x; }
+        pos = x; holdUntil = Date.now() + 3000;
+      }, { passive: true });
+      rail.addEventListener("pointerdown", function () { holdUntil = Date.now() + 3000; tween = null; });
+      rail.addEventListener("pointerenter", function (e) { if (e.pointerType === "mouse") hover = true; });
+      rail.addEventListener("pointerleave", function () { hover = false; });
+      rail.addEventListener("focusin", function () { focusIn = true; });
+      rail.addEventListener("focusout", function () { focusIn = false; });
+      if ("IntersectionObserver" in window) new IntersectionObserver(function (en) { seen = en[0].isIntersecting; }).observe(rail);
+      var rt; window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(setup, 200); });
+      setup();
+    }
 
     /* ---------- Wishlist (saved in this browser) ---------- */
     function updateWishUI() {

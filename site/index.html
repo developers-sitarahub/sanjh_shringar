@@ -288,12 +288,18 @@
       </div>
     </div>
   </div>
-  <div class="rail" id="bridal-rail" data-grid data-collection="bridal" data-cms-picks="weddingEditCollection" data-limit="8">
+  <!-- Every product picked in the CMS, in that order. When they don't all fit, the row glides left in a
+       continuous loop (pauses on hover); the arrows on either side step it back or forward one card. -->
+  <div class="rail-loop">
+  <button class="rail-loop__btn rail-loop__btn--prev" type="button" data-loop-dir="-1" aria-label="Previous products" aria-controls="bridal-rail" hidden><svg class="icon"><use href="#i-left"/></svg></button>
+  <div class="rail" id="bridal-rail" data-grid data-loop data-collection="bridal" data-cms-picks="weddingEditCollection" data-limit="8">
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
     <div class="card card--skel" aria-hidden="true"><div class="card__media"></div><span></span><span></span></div>
+  </div>
+  <button class="rail-loop__btn rail-loop__btn--next" type="button" data-loop-dir="1" aria-label="Next products" aria-controls="bridal-rail" hidden><svg class="icon"><use href="#i-right"/></svg></button>
   </div>
 </section>
 
