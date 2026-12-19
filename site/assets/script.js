@@ -679,15 +679,14 @@
     }
 
     // A tile's picture: the product in position 1 of its category, as arranged in Wix Stores (Categories ->
-    // the category -> drag products). When that product already fills another tile, another of its photos.
+    // the category -> drag products), and always that product's first photo, as ordered in Wix.
     function tilePhoto(key) {
       var ids = (tilesCMS && tilesCMS[2] && tilesCMS[2][key]) || [];
       for (var i = 0; i < ids.length; i++) {
         var p = P.filter(function (x) { return x.id === ids[i] && x.images.length; })[0];
         if (!p) continue;   // sold out or hidden: the next one in the order
-        var src = p.images.filter(function (u) { return !used[u]; })[0] || p.images[0];
-        used[src] = 1;
-        return { p: p, src: src };
+        used[p.images[0]] = 1;
+        return { p: p, src: p.images[0] };
       }
       return pick(key);
     }
