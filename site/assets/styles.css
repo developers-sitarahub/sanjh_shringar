@@ -266,7 +266,7 @@ ul { margin: 0; padding: 0; list-style: none; }
 @media (max-width: 1080px) { .grid-products { grid-template-columns: repeat(3, 1fr); } }
 @media (max-width: 760px) { .grid-products { grid-template-columns: repeat(2, 1fr); } }
 .card { position: relative; display: grid; gap: 12px; }
-.card__media { position: relative; aspect-ratio: 3 / 4; border-radius: var(--radius); overflow: hidden; }
+.card__media { position: relative; aspect-ratio: 2 / 3; border-radius: var(--radius); overflow: hidden; }
 .card__tags { position: absolute; top: 12px; left: 12px; display: flex; flex-direction: column; gap: 6px; z-index: 3; }
 .tag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: 5px 9px; border-radius: var(--radius-pill); background: var(--ivory); color: var(--maroon-ink); }
 .tag--sale { background: var(--maroon); color: var(--ivory); }
@@ -428,9 +428,9 @@ ul { margin: 0; padding: 0; list-style: none; }
 .pdp__left { display: grid; gap: var(--space-6); }
 .gallery { display: grid; grid-template-columns: 84px 1fr; gap: 14px; }
 .gallery__thumbs { display: grid; gap: 10px; align-content: start; }
-.gallery__thumb { aspect-ratio: 3 / 4; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid transparent; position: relative; }
+.gallery__thumb { aspect-ratio: 2 / 3; border-radius: var(--radius-sm); overflow: hidden; border: 1px solid transparent; position: relative; }
 .gallery__thumb[aria-current="true"] { border-color: var(--maroon); box-shadow: 0 0 0 2px var(--ivory) inset; }
-.gallery__main { aspect-ratio: 3 / 4; border-radius: var(--radius); overflow: hidden; position: relative; }
+.gallery__main { aspect-ratio: 2 / 3; border-radius: var(--radius); overflow: hidden; position: relative; }
 @media (max-width: 960px) {
   .pdp { grid-template-columns: 1fr; }
   .pdp__left { display: contents; }
@@ -652,7 +652,7 @@ a.media:hover > img, a:hover > .media > img { transform: scale(1.04); }
 .search__hint { font-size: var(--fs-sm); color: var(--muted); margin-bottom: 12px; }
 .search__grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; }
 .search__hit { display: grid; gap: 6px; font-size: var(--fs-sm); }
-.search__hit img { aspect-ratio: 3 / 4; width: 100%; object-fit: cover; object-position: top; border-radius: var(--radius-sm); }
+.search__hit img { aspect-ratio: 2 / 3; width: 100%; object-fit: cover; object-position: top; border-radius: var(--radius-sm); }
 .search__hit span { font-family: var(--font-display); font-size: 1.05rem; font-weight: 600; color: var(--maroon-ink); line-height: 1.2; }
 .search__hit strong { color: var(--maroon); font-size: var(--fs-sm); }
 @media (max-width: 760px) { .search__grid { grid-template-columns: repeat(2, 1fr); } }
@@ -1058,7 +1058,7 @@ ol.pol-list li::before { content: counter(pol-step); left: 0; top: 0; width: 26p
 @media (max-width: 420px) { .rail, .rail-loop { --per: 1.3; } }
 
 /* Looping rail (The Wedding Edit): glides left on its own when the cards don't all fit; an arrow on each side,
-   level with the middle of the photos (cards are 3:4, so that's 2/3 of a column's width down) */
+   level with the middle of the photos (cards are 2:3, so that's 3/4 of a column's width down) */
 .rail-loop {
   --inset: max(var(--gutter), calc((100cqw - var(--container)) / 2 + var(--gutter)));
   --gap: clamp(14px, 1.6vw, 24px);
@@ -1068,7 +1068,7 @@ ol.pol-list li::before { content: counter(pol-step); left: 0; top: 0; width: 26p
 }
 .rail.is-looping { scroll-snap-type: none; }
 .rail-loop__btn {
-  position: absolute; z-index: 2; top: calc(4px + var(--colw) * 2 / 3 - 22px);
+  position: absolute; z-index: 2; top: calc(4px + var(--colw) * 3 / 4 - 22px);
   width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
   background: rgba(255, 248, 250, .92); color: var(--maroon-ink); border: 1px solid var(--border);
   box-shadow: var(--shadow-sm); backdrop-filter: blur(6px);

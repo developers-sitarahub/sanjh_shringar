@@ -377,11 +377,12 @@
     return keys.sort(function (a, b) { return (catRank[a] || 0) - (catRank[b] || 0); });
   }
 
+  // Product photos are uploaded 2:3 and shown 2:3 (cards, product page), so Wix sends them whole, not trimmed
   function toProduct(raw, catNameById) {
     var media = [];
     var seen = {};
     [raw.media && raw.media.main].concat(((raw.media && raw.media.itemsInfo && raw.media.itemsInfo.items) || []).map(function (i) { return i.image || i; }))
-      .forEach(function (m) { var u = img(m, 900, 1200); if (u && !seen[u]) { seen[u] = 1; media.push(u); } });
+      .forEach(function (m) { var u = img(m, 1000, 1500); if (u && !seen[u]) { seen[u] = 1; media.push(u); } });
 
     var minV = raw.variantSummary && raw.variantSummary.minPriceVariant;
     var sp = selling(minV && minV.price);
@@ -397,7 +398,7 @@
         .map(function (c) {
           var linked = [];
           (c.linkedMedia || []).forEach(function (m) {
-            var u = img(m, 900, 1200);
+            var u = img(m, 1000, 1500);
             if (u && linked.indexOf(u) < 0) linked.push(u);
             if (u && !seen[u]) { seen[u] = 1; media.push(u); } // a linked photo not in the gallery still shows
           });
