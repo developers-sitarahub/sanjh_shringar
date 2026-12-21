@@ -60,5 +60,11 @@ window.SS_WIX = {
   /* ID of the Wix CMS collection that keeps the delivery addresses customers save as their
      default in the bag ("Save this as my default address"). "Anyone" must be allowed to add items;
      only Admin may view them. */
-  addressesCollection: "SavedAddresses"
+  addressesCollection: "SavedAddresses",
+
+  /* Google Analytics 4 "Measurement ID" (starts with G-). Counts visitors, pages, traffic sources,
+     product views, add to bag, checkout and purchases. Wix Analytics can't see visits to these pages.
+     analytics.google.com → Admin → Data streams → your web stream → Measurement ID.
+     Empty = no tracking. Never sent from localhost / 127.0.0.1 (local testing isn't counted). */
+  gaMeasurementId: "G-1DHRQNWVFF"
 };

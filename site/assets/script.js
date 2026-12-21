@@ -35,6 +35,33 @@
   function load(key, fallback) { try { var v = JSON.parse(localStorage.getItem(key)); return v || fallback; } catch (e) { return fallback; } }
   function save(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) { /* unavailable */ } }
 
+  /* ---------- Google Analytics 4 ----------
+     On when wix-config.js has gaMeasurementId (G-…). Page views are automatic; the shop adds
+     view_item, add_to_cart, begin_checkout and purchase. On localhost the events still go into
+     window.dataLayer (to check them) but Google's script isn't loaded, so testing isn't counted. */
+  var GA_ID = String((window.SS_WIX || {}).gaMeasurementId || "").trim();
+  var GA_ON = /^G-[A-Z0-9]+$/i.test(GA_ID);
+  if (GA_ON) {
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = window.gtag || function () { window.dataLayer.push(arguments); };
+    window.gtag("js", new Date());
+    window.gtag("config", GA_ID);
+    if (!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)) {
+      var gaScript = document.createElement("script");
+      gaScript.async = true;
+      gaScript.src = "https://www.googletagmanager.com/gtag/js?id=" + encodeURIComponent(GA_ID);
+      document.head.appendChild(gaScript);
+    }
+  }
+  function track(name, data) { if (GA_ON) { try { window.gtag("event", name, data || {}); } catch (e) { /* never break the shop */ } } }
+  // One product as GA4 wants it
+  function gaItem(p, extra) {
+    var it = { item_id: p.id || p.h || p.slug || p.name, item_name: p.name, price: Number(p.price || p.unit) || 0, quantity: 1 };
+    if (p.cols && p.cols[0]) it.item_category = p.cols[0];
+    for (var k in extra || {}) if (extra[k] != null && extra[k] !== "") it[k] = extra[k];
+    return it;
+  }
+
   /* ---------- Toast ---------- */
   var toast = $("#toast"), toastTimer;
   function showToast(msg) {
@@ -1159,6 +1186,7 @@
     function renderSummary(k) {
       var box = $("[data-osum]");
       if (!box || !k) return;
+      if (!summaryCheckout) track("begin_checkout", { currency: k.currency || "INR", value: k.total, items: k.items.map(function (i) { return gaItem({ name: i.name, unit: i.unit }, { item_id: i.sku || i.name, item_variant: i.desc.join(" · "), quantity: i.qty }); }) });
       summaryCheckout = k;
       var count = k.items.reduce(function (n, i) { return n + i.qty; }, 0);
       var applied = k.couponRefs || [];
@@ -1805,6 +1833,8 @@
       setBusy(true);
       return Cart.add(p, sel, qty || 1).then(function (c) {
         renderCart(c);
+        var n = qty || 1;
+        track("add_to_cart", { currency: "INR", value: (Number(p.price) || 0) * n, items: [gaItem(p, { item_variant: sel.label, quantity: n })] });
         showToast(p.name + (sel.label ? " (" + sel.label + ")" : "") + " added to your bag");
       }).catch(function (e) {
         showToast(e && e.message && e.message !== "demo" ? e.message : "Couldn't add to bag. Please try again.");
@@ -2139,6 +2169,7 @@
       if (stickyWrap) stickyWrap.hidden = false;
       // The server already wrote the product's (or colour's) title; only fill it in if it didn't
       if (/^Product \|/.test(document.title)) document.title = p.name + " | Sanjh Shringar";
+      if (renderPdp.tracked !== p) { renderPdp.tracked = p; track("view_item", { currency: "INR", value: Number(p.price) || 0, items: [gaItem(p)] }); }
       var colKey = p.cols[0] || "all";
       $("[data-pdp-col]").textContent = (colInfo(colKey) || ALL_COLS).title;
       $("[data-pdp-col]").href = "/shop" + (colKey === "all" ? "" : "?c=" + encodeURIComponent(colKey));
@@ -2705,6 +2736,15 @@
         var cancelled = o.status === "CANCELED" || o.paymentStatus === "CANCELED" || o.paymentStatus === "DECLINED";
         var refunded = /REFUNDED/.test(o.paymentStatus);
         if (!cancelled) clearBagAfter(o);
+        // Count each paid order once, right after paying (not when an old bill is opened from the account);
+        // GA also ignores a repeat of the same transaction_id
+        var GA_SENT = "ss.ga.purchases", sent = load(GA_SENT, []);
+        var fresh = justPaid || (o.date && Date.now() - new Date(o.date).getTime() < 864e5);
+        if (!cancelled && o.paid && fresh && sent.indexOf(o.id) < 0) {
+          track("purchase", { transaction_id: o.number || o.id, currency: o.currency || "INR", value: o.total, tax: o.tax, shipping: o.shipping,
+            coupon: o.coupons.join(","), items: o.items.map(function (i) { return gaItem({ name: i.name, unit: i.unit }, { item_id: i.sku || i.name, item_variant: i.desc.join(" · "), quantity: i.qty }); }) });
+          sent.push(o.id); save(GA_SENT, sent.slice(-20));
+        }
         var STATUS = { PAID: "Paid", PARTIALLY_PAID: "Partly paid", PENDING: "Payment pending", NOT_PAID: "Payment pending",
           AUTHORIZED: "Authorised", FULLY_REFUNDED: "Refunded", PARTIALLY_REFUNDED: "Partly refunded", CANCELED: "Cancelled", DECLINED: "Declined" };
         var statusText = cancelled && o.paymentStatus !== "DECLINED" ? (refunded ? "Cancelled · refunded" : "Cancelled")
