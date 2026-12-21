@@ -21,6 +21,10 @@
   <meta name="twitter:image" content="https://www.sanjhshringar.com/assets/logo.png">
   <!--/seo-->
   <meta name="theme-color" content="#2A0F1F">
+  <!-- Wix site script: sends page views to the Wix dashboard (Analytics) and applies the Wix cookie-consent policy.
+       Client ID = wix.config.json appId. Not loaded on localhost, so local testing isn't counted.
+       Don't also connect Google Analytics in the Wix dashboard: GA4 is already in script.js and visits would count twice. -->
+  <script>(function(){if(/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))return;var s=document.createElement("script");s.id="wix-site-script";s.async=true;s.src="https://manage.wix.com/_api/headless-business-setup/v1/headless-business/site-script.js";s.setAttribute("data-client-id","55821327-443f-4bf7-a684-860c1c89ced4");document.head.appendChild(s)})();</script>
   <link rel="icon" type="image/png" href="/assets/favicon.png">
   <link rel="preconnect" href="https://www.wixapis.com" crossorigin>
   <link rel="preconnect" href="https://static.wixstatic.com">
