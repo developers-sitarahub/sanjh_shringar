@@ -2,7 +2,7 @@
    SANJH SHRINGAR — storefront (vanilla JS, no dependencies)
    Data source:
      • Wix Stores (live)   when assets/wix-config.js has a clientId
-     • built-in catalogue  (assets/products.js) otherwise, or if Wix is unreachable
+     • nothing otherwise (the shop shows no products if Wix is unreachable)
    Cart:
      • Wix eCom cart + Wix hosted checkout when connected
      • browser-only demo cart + "Order on WhatsApp" otherwise
