@@ -385,6 +385,13 @@ export default {
   async fetch(request, env, ctx, fetchImpl = fetch) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\\/+$/, "") || "/";
+    // TEMPORARY (2026-12-22): which country/geo details Wix's hosting passes in. Remove after checking.
+    if (path === "/api/geo-check") {
+      const geo = {};
+      for (const [k, v] of request.headers) if (/country|geo|region|city|continent|ip/i.test(k) && !/ip$|-ip|forwarded/i.test(k)) geo[k] = v;
+      const cf = request.cf || {};
+      return new Response(JSON.stringify({ names: [...request.headers.keys()], geo, cf: { country: cf.country, continent: cf.continent } }, null, 1), { headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+    }
     if (path === "/api/google-login") return googleLogin(request, env, fetchImpl);
     if (path === "/api/pay/start") return payStart(request, env, fetchImpl);
     if (path === "/api/pay/confirm") return payConfirm(request, env, fetchImpl);
