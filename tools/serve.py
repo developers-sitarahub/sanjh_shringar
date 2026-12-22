@@ -1,7 +1,7 @@
 """Local preview with the same clean URLs as the live site.
 
     python tools/serve.py            -> http://127.0.0.1:8090
-    /shop?c=bridal -> site/shop.html, /about -> site/about.html, unknown -> 404
+    /shop?c=bridal -> html/shop.html, / -> html/index.html, files -> site/, unknown -> 404
 
 Mirrors server/entry.mjs so links behave locally exactly as on Wix.
 """
@@ -12,7 +12,8 @@ import socketserver
 import urllib.request
 from pathlib import Path
 
-SITE = Path(__file__).resolve().parent.parent / "site"
+SITE = Path(__file__).resolve().parent.parent / "site"   # assets
+HTML = Path(__file__).resolve().parent.parent / "html"   # built pages (tools/build.py)
 PAGES = {"shop", "product", "about", "contact", "policies", "order", "account", "secure-checkout", "payment-cancelled"}
 PORT = int(sys.argv[1]) if len(sys.argv) > 1 else 8090  # python tools/serve.py [port]
 
@@ -41,10 +42,22 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             except Exception:
                 self.send_error(404, "Reel cover not found")
             return
-        name = path.strip("/")
-        if name in PAGES:
-            self.path = f"/{name}.html" + (f"?{query}" if query else "")
-        elif path not in ("/", "") and not (SITE / path.lstrip("/")).exists():
+        name = path.strip("/") or "index"
+        old = re.fullmatch(r"([a-z-]+)\.html", name)
+        if old and (old[1] in PAGES or old[1] == "index"):  # same as server/entry.mjs: old .html links move
+            self.send_response(301)
+            self.send_header("Location", ("/" if old[1] == "index" else "/" + old[1]) + (f"?{query}" if query else ""))
+            self.end_headers()
+            return
+        if name in PAGES or name == "index":
+            body = (HTML / f"{name}.html").read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if not (SITE / path.lstrip("/")).exists():
             self.send_error(404, "Page not found")
             return
         super().do_GET()

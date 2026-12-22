@@ -31,6 +31,34 @@ await check("/payment-cancelled", 200, "Payment cancelled", "/payment-cancelled 
   if (!good) failed++;
 }
 await check("/no-such-page", 404, "not found", "unknown addresses get a 404 page");
+// Country block: the US gets the "not available" page; India, Google's verified crawler and Razorpay's webhook don't
+{
+  const from = (path, headers, init = {}) => worker.fetch(new Request("https://example.test" + path, { headers, ...init }), {}, {}, noWix);
+  const cases = [
+    ["/", { "x-wix-country-code": "US" }, 451, "a US visitor gets the not-available page on the homepage"],
+    ["/product?p=x", { "x-wix-country-code": "us" }, 451, "a US visitor gets it on product pages too"],
+    ["/api/pay/start", { "cf-ipcountry": "US" }, 451, "a US visitor can't start a payment"],
+    ["/", { "x-wix-country-code": "IN" }, 200, "a visitor in India sees the homepage"],
+    ["/", {}, 200, "a visitor with no country sees the homepage"],
+    ["/", { "x-wix-country-code": "US", "x-wix-cf-verified-bot": "true" }, 200, "Google's verified crawler in the US still sees the homepage"],
+  ];
+  for (const [path, headers, status, msg] of cases) {
+    const res = await from(path, headers);
+    const body = await res.text();
+    const good = res.status === status && (status !== 451 || (/not available in/i.test(body) && res.headers.get("cache-control") === "private, no-store"));
+    console.log((good ? "ok  - " : "FAIL: ") + msg); if (!good) failed++;
+  }
+  const hook = await from("/api/pay/webhook", { "x-wix-country-code": "US" }, { method: "POST", body: "{}" });
+  const good = hook.status !== 451;
+  console.log((good ? "ok  - " : "FAIL: ") + "Razorpay's webhook is never blocked"); if (!good) failed++;
+}
+// The pages aren't plain files any more: / serves the homepage and old .html links move to the clean address
+await check("/", 200, "Sanjh Shringar", "/ serves the homepage");
+for (const [from, to] of [["/shop.html?c=bridal", "/shop?c=bridal"], ["/index.html", "/"], ["/about.html", "/about"]]) {
+  const res = await worker.fetch(new Request("https://example.test" + from), {}, {}, noWix);
+  const good = res.status === 301 && res.headers.get("location") === to;
+  console.log((good ? "ok  - " : "FAIL: ") + from + " moves to " + to); if (!good) failed++;
+}
 // /reel-cover/<id> passes the cover through from Instagram (fetch is stubbed here)
 const img = new Uint8Array([255, 216, 255]);
 let asked = "";

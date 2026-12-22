@@ -1,4 +1,8 @@
-"""Assemble site/*.html from src/partials + src/pages.
+"""Assemble html/*.html from src/partials + src/pages.
+
+The pages are not in site/ (the folder Wix serves as plain files): Wix would send them before the
+server code runs, and the server code must see every page request (clean URLs, SEO, country block).
+tools/build_worker.py embeds them in server/entry.mjs; tools/serve.py serves them locally.
 
 Usage:  python tools/build.py
 Each page in src/pages starts with a header block:
@@ -17,7 +21,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SRC, OUT = ROOT / "src", ROOT / "site"
+SRC, OUT = ROOT / "src", ROOT / "html"
 
 SITE_URL = "https://www.sanjhshringar.com"   # the live domain; every canonical address and sitemap entry uses it
 BRAND = "Sanjh Shringar"
@@ -68,6 +72,7 @@ def head_for(head: str, name: str, meta: dict) -> str:
 
 def build() -> None:
     head, sprite, header, footer = part("head.html"), part("sprite.html"), part("header.html"), part("footer.html")
+    OUT.mkdir(exist_ok=True)
     for page in sorted((SRC / "pages").glob("*.html")):
         raw = page.read_text(encoding="utf-8")
         meta_block, body = raw.split("\n---\n", 1)
