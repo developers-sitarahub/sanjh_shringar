@@ -131,6 +131,38 @@ console.log((ok ? "ok  - " : "FAIL: ") + "google-login creates a member for a ne
   console.log((ok ? "ok  - " : "FAIL: ") + "google-login says which step failed when Wix won't make the member"); if (!ok) failed++;
 }
 
+// POST /api/newsletter (Wix is stubbed)
+{
+  const nl = async (body, env = KEY, status = 200) => {
+    const calls = [];
+    const f = async (u, o = {}) => {
+      calls.push({ u, o, body: o.body && JSON.parse(o.body) });
+      const j = (d, s = 200) => new Response(JSON.stringify(d), { status: s });
+      if (u.includes("/members/v1/members/my")) return o.headers.Authorization === "MEM" ? j({ member: { loginEmail: "Asha@Example.com" } }) : j({}, 401);
+      if (u.endsWith("/email-subscriptions/query")) return j({ subscriptions: [{ email: "asha@example.com", subscriptionStatus: "SUBSCRIBED" }] }, status);
+      if (u.endsWith("/email-subscriptions")) return j({ subscription: {} }, status);
+      return j({}, 404);
+    };
+    const res = await worker.fetch(new Request("https://example.test/api/newsletter", { method: "POST", body: JSON.stringify(body) }), env, {}, f);
+    return { status: res.status, data: await res.json(), calls };
+  };
+  const t = (cond, msg) => { console.log((cond ? "ok  - " : "FAIL: ") + msg); if (!cond) failed++; };
+  let n = await nl({ accessToken: "MEM", subscribed: true, email: "someone@else.com" });
+  const saved = n.calls.find((c) => c.u.endsWith("/email-subscriptions"));
+  t(n.status === 200 && n.data.subscribed === true && saved.body.subscription.email === "asha@example.com" && saved.body.subscription.subscriptionStatus === "SUBSCRIBED"
+    && saved.o.headers.Authorization === "test-key", "newsletter subscribes the logged-in member's own email only");
+  n = await nl({ accessToken: "MEM", subscribed: false });
+  t(n.data.subscribed === false && n.calls[1].body.subscription.subscriptionStatus === "UNSUBSCRIBED", "newsletter unsubscribes");
+  n = await nl({ accessToken: "MEM" });
+  t(n.data.subscribed === true && n.calls.length === 2 && n.calls[1].u.endsWith("/query"), "newsletter reads the setting without changing it");
+  n = await nl({ accessToken: "visitor", subscribed: true });
+  t(n.status === 401 && n.calls.length === 1, "newsletter refuses anyone not logged in");
+  n = await nl({ accessToken: "MEM", subscribed: true }, {});
+  t(n.status === 503 && !n.calls.length, "newsletter says 'not set up' without the server key");
+  n = await nl({ accessToken: "MEM", subscribed: true }, KEY, 403);
+  t(n.status === 502 && n.data.step === "save" && n.data.wixStatus === 403 && !JSON.stringify(n.data).includes("test-key"), "newsletter reports a key without permission");
+}
+
 // ---------- SEO: per-product tags written from Wix Stores (Wix is stubbed) ----------
 const say = (cond, msg) => { console.log((cond ? "ok  - " : "FAIL: ") + msg); if (!cond) failed++; };
 const tag = (html, re) => ((html.match(re) || [])[1] || "").replace(/&amp;/g, "&");   // attribute text, decoded
@@ -323,6 +355,7 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
       if (u === "https://api.razorpay.com/v1/orders/order_1" && m === "PATCH") { st.notes = body.notes; return j({ id: "order_1", notes: body.notes }); }
       if (u === "https://api.razorpay.com/v1/payments/pay_1" && m === "GET") return j({ id: "pay_1", order_id: "order_1", status: st.payStatus, amount: st.payAmount, currency: "INR", method: "upi" });
       if (u === "https://api.razorpay.com/v1/payments/pay_1/capture") return j({ id: "pay_1", order_id: "order_1", status: "captured", amount: st.payAmount, currency: "INR" });
+      if (u.includes("/members/v1/members/my")) return o.headers.Authorization === "MEM" ? j({ member: { loginEmail: "a@example.com" } }) : j({}, st.memberDown || 403);
       if (u === "https://www.wixapis.com/ecom/v1/checkouts/" + CK) return j({ checkout: st.ck });
       if (u.endsWith("/create-order")) return st.createOrder === 200 ? j({ orderId: "wix-order-1" }) : j({ message: "gone" }, st.createOrder);
       if (u === "https://www.wixapis.com/ecom/v1/orders" && m === "POST") return j({ order: { id: "wix-order-2" } });
@@ -340,11 +373,11 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   let w = world();
   let r = await worker.fetch(new Request("https://example.test/api/pay/start"), {}, {}, w.f);
   ok((await r.json()).ready === false, "pay/start says not ready until the Razorpay keys are set");
-  r = await post("/api/pay/start", { checkoutId: CK }, {}, w.f);
+  r = await post("/api/pay/start", { accessToken: "MEM", checkoutId: CK }, {}, w.f);
   ok(r.res.status === 503 && r.data.code === "NOT_READY" && w.calls.length === 0, "without keys the bag is told to use Wix checkout");
 
   w = world();
-  r = await post("/api/pay/start", { checkoutId: CK, amount: 1 }, PAY, w.f);
+  r = await post("/api/pay/start", { accessToken: "MEM", checkoutId: CK, amount: 1 }, PAY, w.f);
   const made = w.calls.find((c) => c.u === "https://api.razorpay.com/v1/orders");
   ok(r.res.status === 200 && r.data.orderId === "order_1" && r.data.keyId === "rzp_test_abc" && r.data.amount === 1367500 && r.data.items === 2,
     "pay/start opens a Razorpay order for the Wix checkout total in paise (the browser's amount is ignored)");
@@ -353,10 +386,17 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
     "the payment window is pre-filled and the secret never reaches the browser");
   ok(w.calls.find((c) => c.u.includes("/ecom/v1/checkouts/")).auth === "wixkey", "the checkout is read with the Wix orders key");
 
-  r = await post("/api/pay/start", { checkoutId: CK }, PAY, world({ ck: checkout({ completed: true }) }).f);
+  r = await post("/api/pay/start", { accessToken: "MEM", checkoutId: CK }, PAY, world({ ck: checkout({ completed: true }) }).f);
   ok(r.res.status === 409 && r.data.code === "ALREADY_ORDERED", "an already-ordered bag can't be paid twice");
-  r = await post("/api/pay/start", { checkoutId: CK }, PAY, world({ ck: checkout({ billingInfo: {} }) }).f);
+  r = await post("/api/pay/start", { accessToken: "MEM", checkoutId: CK }, PAY, world({ ck: checkout({ billingInfo: {} }) }).f);
   ok(r.res.status === 409 && r.data.code === "NEED_ADDRESS", "a bag without an address goes to Wix checkout instead");
+  for (const accessToken of [undefined, "VISITOR"]) {
+    w = world();
+    r = await post("/api/pay/start", { checkoutId: CK, accessToken }, PAY, w.f);
+    ok(r.res.status === 401 && r.data.code === "LOGIN_REQUIRED" && !w.calls.some((c) => c.u.includes("razorpay")), "a guest can't start a payment (" + (accessToken || "no token") + ")");
+  }
+  r = await post("/api/pay/start", { checkoutId: CK, accessToken: "VISITOR" }, PAY, world({ memberDown: 503 }).f);
+  ok(r.res.status === 502 && r.data.step === "wix-member", "Wix being down isn't mistaken for being logged out");
   r = await post("/api/pay/start", { checkoutId: "../x" }, PAY, world().f);
   ok(r.res.status === 400, "only real checkout ids are accepted");
 
@@ -390,7 +430,7 @@ say(w.calls.length === callsBefore, "the feed is kept for 15 minutes instead of 
   ok(r.res.status === 502 && !w.calls.some((c) => c.u.endsWith("/create-order")), "no order is made when the bag changed after paying");
   // The same bag paid twice: no second Razorpay order, and no second Wix order
   w = world({ existing: "wix-order-5" });
-  r = await post("/api/pay/start", { checkoutId: CK }, PAY, w.f);
+  r = await post("/api/pay/start", { accessToken: "MEM", checkoutId: CK }, PAY, w.f);
   ok(r.res.status === 409 && r.data.code === "ALREADY_ORDERED" && r.data.orderId === "wix-order-5" && !w.calls.some((c) => c.u === "https://api.razorpay.com/v1/orders" && c.m === "POST"),
     "a bag that already has a Wix order can't be paid again");
   w = world({ existing: "wix-order-5" });

@@ -214,6 +214,12 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(c.lines[0].name === "Maroon Floral Lehenga" && c.lines[0].productId === "p1", "cart line name and product id read from current Wix format");
   c = await W.updateLine("L1", 3);
   assert(c.count === 3, "update line quantity");
+  // No account, no buying: a guest is sent to log in and nothing is started
+  const before = calls.length; location.href = ""; W.checkout(); await new Promise(r => setTimeout(r, 20));
+  assert(location.href === "/account?back=%2Fsecure-checkout" && calls.length === before, "a guest who tries to pay goes to the login card, then back to checkout");
+  store["ss-auth-pending"] = JSON.stringify({ verifier: "v", state: "s", redirectUri: "r", back: "", carry: [] });
+  await W.finishLogin(new URLSearchParams("code=c&state=s"));
+  assert(W.isMember(), "logged in from here on");
   await W.checkout();
   assert(location.href === "https://checkout.wix.com/xyz", "checkout redirects to Wix hosted checkout");
   const pend = JSON.parse(localStorage.getItem(W.pendingKey) || "null");
@@ -226,7 +232,7 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   location.href = "";
   await W.checkout(null, (m) => steps.push(m));
   assert(rzpOpts && rzpOpts.key === "rzp_test_k" && rzpOpts.order_id === "order_1" && rzpOpts.amount === 1466500 && rzpOpts.prefill.name === "Riya Sen", "Razorpay opens with the server's order, amount and pre-filled details");
-  assert(paySeen[0].body.checkoutId === "cart1" && paySeen.length === 1, "the bag's checkout is sent to start");
+  assert(paySeen[0].body.checkoutId === "cart1" && paySeen[0].body.accessToken === "tok" && paySeen.length === 1, "the bag's checkout is sent to start");
   assert(location.href === "/order?paid=razorpay&pay=pay_1", "after paying the customer goes straight to the receipt page, with no Wix checkout page");
   assert(steps.join("|") === "Opening payment…", "the checkout button never waits on 'Confirming'");
   const handed = W.paidReply("pay_1");
@@ -240,6 +246,9 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   const pendingAfterClose = JSON.parse(localStorage.getItem(W.pendingKey) || "null");
   assert(location.href === "/payment-cancelled?via=razorpay" && pendingAfterClose && pendingAfterClose.id === "cart1",
     "closing the payment window opens the Payment cancelled page for that checkout (bag kept)");
+  payServer = { start: { code: "LOGIN_REQUIRED", httpStatus: 401 } };
+  location.href = ""; W.checkout(); await new Promise(r => setTimeout(r, 20));
+  assert(location.href === "/account?back=%2Fsecure-checkout", "an expired login is sent to log in again instead of paying");
   payServer = { start: { error: "not set up", code: "NOT_READY", httpStatus: 503 } };
   location.href = ""; await W.checkout();
   assert(location.href === "https://checkout.wix.com/xyz", "without Razorpay keys on the server the bag still uses Wix checkout");
@@ -270,5 +279,5 @@ const assert = (c, m) => { if (!c) { console.error("FAIL:", m); process.exitCode
   assert(c.count === 0, "bag stays empty on the next load");
   let missing = null; try { await W.getOrder("nope"); } catch (e) { missing = e; }
   assert(missing && missing.status === 404, "unknown order rejects with 404");
-  assert(calls.filter(x => x.endsWith("/oauth2/token")).length === 1, "visitor token minted once and reused");
+  assert(calls.filter(x => x.endsWith("/oauth2/token")).length === 2, "one visitor token, then one member token, each reused");
 })().catch(e => { console.error("FAIL:", e.message); process.exitCode = 1; });

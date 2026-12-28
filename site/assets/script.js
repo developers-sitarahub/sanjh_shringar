@@ -1480,7 +1480,26 @@
         var lab = $("[data-acct-label]", a); if (lab) lab.textContent = me ? "My account" : "Login / Sign up";
       });
     }
-    meP.then(function (me) { acctMe = me; markAccount(me); });
+    /* The sign-up tick "Email me about new arrivals and offers". Signing up can leave this page (email code, Google,
+       ?back=…), so a tick waits here until that person is logged in, then it is saved in Wix. Not ticked = nothing
+       is sent. email "" = Google sign-up (the address isn't known yet). */
+    var NEWS_KEY = "ss-news-pending";
+    function holdNews(on, email) {
+      try {
+        if (on) localStorage.setItem(NEWS_KEY, JSON.stringify({ email: String(email || "").trim().toLowerCase(), at: Date.now() }));
+        else localStorage.removeItem(NEWS_KEY);
+      } catch (e) { /* private mode */ }
+    }
+    var newsSending = null;   // the save under way (sent once; the profile setting waits for it)
+    function sendHeldNews(me) {
+      var p = load(NEWS_KEY, null);
+      if (!p || !me || !W.newsletter || newsSending) return;
+      if (Date.now() - p.at > 3600000 || (p.email && p.email !== String(me.email || "").toLowerCase())) { holdNews(false); return; }
+      newsSending = W.newsletter(true).then(function () { holdNews(false); }, function (e) {
+        console.warn("[Sanjh Shringar] Couldn't save the email updates choice yet:", e && e.message);
+      });
+    }
+    meP.then(function (me) { acctMe = me; markAccount(me); sendHeldNews(me); });
     // Clicking anything in the account menu closes it (it stays shut until the mouse leaves the icon)
     var acctMenu = $("[data-acct-menu]");
     if (acctMenu) {
@@ -1522,16 +1541,22 @@
           var restore = function () { b.disabled = false; b.innerHTML = label; };
           b.disabled = true; if (!b.classList.contains("acct-social__btn")) b.textContent = "Opening secure login…";
           gateError("");
+          var newsBox = $("[data-acct-news]", b.closest("[data-acct-view]"));   // only on the sign-up screens
+          holdNews(!!(newsBox && newsBox.checked), "");
           if (mode === "google" && W && W.loginWithGoogle) {
             W.loginWithGoogle(back).then(function (res) {
               if (res && res.back) { location.replace(res.back); return; }
               restore();
               return finishDirectAuth(res);
-            }).catch(function (e) { restore(); if (e && !e.cancelled && e.message) gateError(e.message); });
+            }).catch(function (e) { restore(); holdNews(false); if (e && !e.cancelled && e.message) gateError(e.message); });
             return;
           }
           goLogin(mode, back).catch(restore);
         });
+      });
+      // Both sign-up screens show the same tick
+      $$("[data-acct-news]", out).forEach(function (box, i, all) {
+        box.addEventListener("change", function () { all.forEach(function (o) { o.checked = box.checked; }); });
       });
       var verifyToken = "", lastEmail = "";
       // Code box: digits only, and it sends itself once all 6 are in (typed or pasted)
@@ -1585,6 +1610,7 @@
           if (!me) { gateError("Signed in, but couldn't load your profile. Please refresh."); return; }
           var back = new URLSearchParams(location.search).get("back") || "";
           if (/^\/(?!\/)/.test(back) && back.indexOf("/account") !== 0) { location.replace(back); return; }
+          sendHeldNews(me);
           view("in");
           route();
         });
@@ -1603,7 +1629,7 @@
         });
       }
       bindAuthForm("[data-acct-email-login]", function (d) { return W.loginWithEmail(d.get("email"), d.get("password")); });
-      bindAuthForm("[data-acct-signup]", function (d) { return W.registerWithEmail({ firstName: d.get("firstName"), lastName: d.get("lastName"), email: d.get("email"), password: d.get("password"), captcha: capBox }); });
+      bindAuthForm("[data-acct-signup]", function (d) { holdNews(!!d.get("newsletter"), d.get("email")); return W.registerWithEmail({ firstName: d.get("firstName"), lastName: d.get("lastName"), email: d.get("email"), password: d.get("password"), captcha: capBox }); });
       bindAuthForm("[data-acct-forgot]", function (d) {
         var email = String(d.get("email") || "").trim();
         return W.sendPasswordReset(email).then(function () {
@@ -1628,8 +1654,10 @@
           if (W.isMember()) gateError("We couldn't load your account. Please log in again.");
           view("out"); return;
         }
+        sendHeldNews(me);
         view("in"); renderMe(); route();
       }).catch(function (e) {
+        holdNews(false);
         gateError((e && e.message) || "Login didn't complete. Please try again.");
         history.replaceState(null, "", "/account");
         view("out");
@@ -1716,10 +1744,33 @@
           ];
           panel.innerHTML = head("Profile details", "Used to fill in your checkout and to contact you about orders.") +
             '<form class="form acct-form" data-acct-profile novalidate><div class="form__grid">' + F.map(function (f) { return fieldHTML(f, acctMe, "pf-"); }).join("") + "</div>" +
-            '<div class="acct-form__actions"><button class="btn btn--primary" type="submit">Save changes</button></div></form>';
+            '<div class="acct-form__actions"><button class="btn btn--primary" type="submit">Save changes</button></div></form>' +
+            '<section class="acct-prefs"><h2 class="h3">Email updates</h2>' +
+            '<label class="check"><input type="checkbox" data-news-setting disabled> Email me about new arrivals and offers</label>' +
+            '<p data-news-note role="status">Checking your setting…</p></section>';
+          loadNewsSetting();
           focusPanel();
         }
       };
+      var NEWS_NOTE = "Order updates are always sent, whatever you choose here.";
+      function loadNewsSetting() {
+        var box = $("[data-news-setting]", panel), note = $("[data-news-note]", panel);
+        Promise.resolve(newsSending).then(function () { return W.newsletter(); }).then(function (on) { box.checked = on; box.disabled = false; note.textContent = NEWS_NOTE; }, function (e) {
+          console.warn("[Sanjh Shringar] Email setting unavailable:", e && e.message);
+          note.textContent = "We couldn't load this setting. Please try again later.";
+        });
+        box.addEventListener("change", function () {   // saves straight away
+          var on = box.checked;
+          box.disabled = true;
+          holdNews(false);
+          W.newsletter(on).then(function (now) {
+            box.checked = now;
+            showToast(now ? "You'll get our email updates" : "You won't get our email updates any more");
+          }, function () {
+            box.checked = !on; showToast("Couldn't save. Please try again.");
+          }).then(function () { box.disabled = false; });
+        });
+      }
       function tile(tab, icon, title, sub, attr) {
         return '<a class="acct-tile" href="#' + tab + '"><svg class="icon"><use href="#i-' + icon + '"/></svg><strong>' + title + "</strong><span" + (attr ? " " + attr : "") + ">" + sub + "</span></a>";
       }

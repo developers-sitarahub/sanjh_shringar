@@ -9,6 +9,8 @@ storefront clean URLs on Wix-managed headless hosting.
                           (Instagram blocks other sites from showing it directly; nothing is stored)
     POST /api/google-login -> "Log in with Google" through the shop's own Google app (so Google says
                           "Sanjh Shringar", not "Wix.com"); see googleLogin() below
+    POST /api/newsletter -> a member's "new arrivals and offers" email choice, kept in Wix Contacts;
+                          see newsletter() below
     POST /api/pay/start|confirm|webhook -> pay with Razorpay on our own page and record the order in Wix;
                           see payStart() below
     /sitemaps/site.xml -> every page, collection and visible product, read live from Wix Stores
@@ -180,8 +182,49 @@ async function googleLogin(request, env, fetchImpl) {
   }
 }
 
+/* "Email me about new arrivals and offers" (sign-up tick, and the setting in the account's profile).
+   POST {accessToken, subscribed?}: the login token says who it is, so nobody can subscribe or read someone
+   else's address. subscribed true/false is saved as the contact's subscription in Wix Contacts; left out, it
+   is only read. Uses SS_WIX_NEWSLETTER_KEY, else SS_WIX_MEMBERS_KEY; the Wix API key needs the permission
+   "Manage Email Subscriptions". */
+// The login email of the member a login token belongs to; "" when it isn't a logged-in member's token
+async function memberEmail(fetchImpl, token) {
+  if (typeof token !== "string" || !token || token.length > 8192) return "";
+  const res = await fetchImpl(WIX + "/members/v1/members/my?fieldsets=FULL", { headers: { Authorization: token } });
+  if (!res.ok) {
+    if (res.status >= 500 || res.status === 429) { const err = new Error("members/my " + res.status); err.status = res.status; throw err; }
+    return "";
+  }
+  return String((((await res.json()) || {}).member || {}).loginEmail || "").toLowerCase();
+}
+async function newsletter(request, env, fetchImpl) {
+  if (request.method !== "POST") return reply(405, { error: "Use POST" });
+  const apiKey = serverSetting("SS_WIX_NEWSLETTER_KEY", env) || serverSetting("SS_WIX_MEMBERS_KEY", env);
+  if (!apiKey) return reply(503, { error: "Email updates aren't set up yet." });
+  let body = {};
+  try { body = (await request.json()) || {}; } catch (e) { body = {}; }
+  if (body.subscribed !== undefined && typeof body.subscribed !== "boolean") return reply(400, { error: "Bad request." });
+  let step = "member";
+  try {
+    const email = await memberEmail(fetchImpl, body.accessToken);
+    if (!email) return reply(401, { error: "Please log in again." });
+    const path = "/email-marketing/v1/email-subscriptions";
+    if (body.subscribed === undefined) {
+      step = "read";
+      const r = await wixJson(fetchImpl, path + "/query", { filter: { email: { $in: [email] } }, paging: { limit: 1 } }, apiKey);
+      return reply(200, { subscribed: ((r.subscriptions || [])[0] || {}).subscriptionStatus === "SUBSCRIBED" });
+    }
+    step = "save";
+    await wixJson(fetchImpl, path, { subscription: { email, subscriptionStatus: body.subscribed ? "SUBSCRIBED" : "UNSUBSCRIBED" } }, apiKey);
+    return reply(200, { subscribed: body.subscribed });
+  } catch (e) {
+    console.error("newsletter failed at " + step + ":", e && e.status);
+    return reply(502, { error: "Couldn't reach your email setting. Please try again.", step, wixStatus: (e && e.status) || 0 });
+  }
+}
+
 /* ---------- Pay with Razorpay on our own page (no Wix checkout pages) ----------
-   1. POST /api/pay/start {checkoutId}: reads the bag's Wix checkout (the amount always comes from Wix,
+   1. POST /api/pay/start {checkoutId, accessToken}: only for logged-in members (no account, no buying); reads the bag's Wix checkout (the amount always comes from Wix,
       never from the browser) and opens a Razorpay order for that amount, tagged with the checkout id.
    2. Razorpay's window takes the payment. The browser posts Razorpay's signed answer to
       POST /api/pay/confirm, which checks the signature with the Key Secret, makes sure Razorpay really
@@ -246,9 +289,13 @@ async function payStart(request, env, f) {
   if (request.method === "GET") return reply(200, { ready });
   if (request.method !== "POST") return reply(405, { error: "Use POST" });
   if (!ready) return reply(503, { error: "Online payment isn't set up yet.", code: "NOT_READY" });
-  const id = String((await readJson(request)).checkoutId || "");
+  const body = (await readJson(request)) || {};
+  const id = String(body.checkoutId || "");
   if (!CHECKOUT_ID.test(id)) return reply(400, { error: "Your bag couldn't be found. Please refresh and try again." });
   try {
+    if (!(await memberEmail(f, body.accessToken).catch((e) => { e.step = "wix-member"; throw e; }))) {
+      return reply(401, { error: "Please log in to place your order.", code: "LOGIN_REQUIRED" });
+    }
     const ck = await loadCheckout(f, keys, id).catch((e) => { e.step = "wix-checkout"; throw e; });
     if (ck.completed) return reply(409, { error: "This bag has already been ordered.", code: "ALREADY_ORDERED" });
     if (!(ck.lineItems || []).length) return reply(400, { error: "Your bag is empty." });
@@ -419,6 +466,7 @@ export default {
       return new Response(null, { status: 301, headers: { Location: (oldHtml[1] === "index" ? "/" : "/" + oldHtml[1]) + url.search, "Cache-Control": "public, max-age=86400" } });
     }
     if (path === "/api/google-login") return googleLogin(request, env, fetchImpl);
+    if (path === "/api/newsletter") return newsletter(request, env, fetchImpl);
     if (path === "/api/pay/start") return payStart(request, env, fetchImpl);
     if (path === "/api/pay/confirm") return payConfirm(request, env, fetchImpl);
     if (path === "/api/pay/webhook") return payWebhook(request, env, fetchImpl);

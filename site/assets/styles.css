@@ -2097,6 +2097,11 @@ body.account-page:has(.acct-app[hidden]) .acct { min-height: 100svh; display: gr
 .acct-form .f select { appearance: none; padding-right: 36px; background: var(--white) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%232A1A17' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 14px center; }
 .acct-form__actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .acct-form .check { justify-self: start; }
+.acct-news { text-align: left; color: var(--ink); }
+.acct-news input { flex: 0 0 18px; }
+.acct-prefs { display: grid; gap: 6px; margin-top: 16px; padding: 18px; border: 1px solid var(--border); border-radius: 14px; background: var(--ivory); }
+.acct-prefs .h3, .acct-prefs p { margin: 0; }
+.acct-prefs p { font-size: var(--fs-sm); color: var(--muted); }
 .acct-form .check input { width: 18px; min-width: 18px; flex: 0 0 18px; }
 .acct-gate__card .x-h2 { font-size: clamp(2rem, 4vw, 2.8rem); }
 .acct-form .ship__tel input { border: 0; outline: 0; min-width: 0; }

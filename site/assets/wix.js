@@ -1000,7 +1000,13 @@
     });
   }
 
+  // Buying needs an account: a guest (or an expired login) goes to the login card, then back to the checkout page
+  function loginToBuy() {
+    location.href = "/account?back=" + encodeURIComponent("/secure-checkout");
+    return new Promise(function () {}); // the page is leaving
+  }
   function checkout(addr, onStep, checkoutId) {
+    if (!isMember()) return loginToBuy();
     return getCart().then(function (cart) {
       if (!cart.id || !cart.lines.length) throw new Error("Your bag is empty.");
       var co = { id: checkoutId || cart.id };
@@ -1059,7 +1065,10 @@
   }
   function payHere(checkoutId, onStep) {
     var step = onStep || function () {};
-    return postJson("/api/pay/start", { checkoutId: checkoutId }).then(function (s) {
+    return token().then(function (tok) {
+      return postJson("/api/pay/start", { checkoutId: checkoutId, accessToken: tok });
+    }).then(function (s) {
+      if (s.code === "LOGIN_REQUIRED") return loginToBuy();
       // Server not set up (or an older server without this route): Wix checkout
       if (s.httpStatus === 404 || s.httpStatus === 405 || s.code === "NOT_READY" || s.code === "NEED_ADDRESS") return false;
       if (s.code === "ALREADY_ORDERED" && s.orderId) {   // already paid for: show its receipt rather than take a second payment
@@ -1412,6 +1421,18 @@
     return req("/members/v1/members/" + encodeURIComponent(id), { method: "PATCH", body: { member: { contact: contact } } })
       .then(function (r) { return r && r.member ? toMe(r.member) : getMe(); });
   }
+  /* Marketing emails ("new arrivals and offers"): the member's subscription in Wix Contacts. Only our server may
+     read or change it (/api/newsletter); it works out the email from the login, never from the page.
+     on: true / false saves the choice, left out = just read it. Resolves with true when subscribed. */
+  function newsletter(on) {
+    if (!isMember()) return Promise.reject(new Error("Please log in first."));
+    return token().then(function (tok) {
+      return postJson("/api/newsletter", on === undefined ? { accessToken: tok } : { accessToken: tok, subscribed: !!on });
+    }).then(function (d) {
+      if (!d || typeof d.subscribed !== "boolean") throw new Error("Couldn't reach your email setting. Please try again.");
+      return d.subscribed;
+    });
+  }
   // The member's orders, newest first.
   function myOrders() {
     if (!isMember()) return Promise.resolve([]);
@@ -1424,7 +1445,7 @@
     loadCatalog: loadCatalog, loadProduct: loadProduct, loadContent: loadContent, loadBrides: loadBrides, collectionImage: collectionImage,
     getCart: getCart, addToCart: addToCart, updateLine: updateLine, removeLine: removeLine, checkout: checkout,
     loadReels: loadReels, reelId: reelId, loadNavbar: loadNavbar, loadBanners: loadBanners, loadPicks: loadPicks, loadTiles: loadTiles, loadProductDetails: loadProductDetails,
-    isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, captchaBox: captchaBox, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, myOrders: myOrders,
+    isMember: isMember, login: login, loginWithGoogle: loginWithGoogle, loadGoogle: loadGoogle, loginWithEmail: loginWithEmail, registerWithEmail: registerWithEmail, captchaBox: captchaBox, verifyEmailCode: verifyEmailCode, sendPasswordReset: sendPasswordReset, finishLogin: finishLogin, logout: logout, getMe: getMe, updateMe: updateMe, newsletter: newsletter, myOrders: myOrders,
     collections: collections, collectionOrder: collectionOrder, inOrder: inOrder, confirmPayment: confirmPayment, paidReply: paidReply, forgetPaidReply: forgetPaidReply, applyCoupon: applyCoupon, removeCoupon: removeCoupon, checkoutFor: checkoutFor, getOrder: getOrder, clearCart: clearCart, saveAddress: saveAddress, deleteAddress: deleteAddress, setCheckoutAddress: setCheckoutAddress, getCheckout: getCheckout, recordCancellation: recordCancellation, pendingKey: PENDING_KEY
   };
 })();
