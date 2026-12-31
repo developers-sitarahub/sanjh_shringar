@@ -87,6 +87,144 @@
     : (document.body.classList.contains("contact-page") ? "contact" : "")));
   $$("[data-nav]").forEach(function (a) { if (a.getAttribute("data-nav") === navKey) a.setAttribute("aria-current", "page"); });
 
+  /* ---------- Product photo zoom ----------
+     Mouse on a wide screen: a lens follows the pointer and the enlarged part shows beside the photo.
+     Tap (or click): the photo opens full screen; pinch, double tap, wheel or +/- zooms, drag moves,
+     swipe or arrows change the photo, X or Escape closes. */
+  function photoZoom(mainImg, gal) {
+    var HOVER = 2.5, MAX = 4;
+    var box = mainImg.parentNode, lens = $("[data-zoom-lens]"), pane = $("[data-zoom-pane]"), paneImg = $("img", pane);
+    var dlg = $("#photo-zoom"), stage = $("[data-zoom-stage]"), img = $("img", stage);
+    var clamp = function (v, lo, hi) { return Math.max(lo, Math.min(hi, v)); };
+    // The whole uploaded photo at its own size (Wix never enlarges in "fit" mode)
+    var full = function (u) { return u.replace(/\/v1\/fill\/[^/]+\//, "/v1/fit/w_2400,h_3600,al_t,q_90/"); };
+    // Show the photo already on the page at once, then swap in the full one when it has loaded
+    function load(el) {
+      var small = gal.src(), big = full(small);
+      if (el._zoomSrc === small) return;
+      el._zoomSrc = small; el.src = small;
+      if (big === small) return;
+      var pre = new Image();
+      pre.onload = function () { if (el._zoomSrc === small) el.src = big; };
+      pre.src = big;
+    }
+
+    /* Beside the photo */
+    var mouse = null;
+    function hidePane() { mouse = null; lens.hidden = pane.hidden = true; }
+    function drawPane() {
+      if (!mouse) return;
+      var r = box.getBoundingClientRect(), buy = $("[data-pdp-wrap] .buy").getBoundingClientRect();
+      var hdr = $(".header"), top = Math.max(r.top, (hdr ? hdr.getBoundingClientRect().bottom : 0) + 8);
+      var h = Math.min(r.bottom, window.innerHeight - 8) - top, left = r.right + 16, w = Math.min(buy.right - left, r.width * HOVER);
+      var inside = mouse.x >= r.left && mouse.x <= r.right && mouse.y >= r.top && mouse.y <= r.bottom;
+      if (!inside || !gal.src() || window.innerWidth <= 960 || w < 200 || h < 160) return hidePane();
+      load(paneImg);
+      var lw = w / HOVER, lh = h / HOVER;
+      var x = clamp(mouse.x - r.left - lw / 2, 0, r.width - lw), y = clamp(mouse.y - r.top - lh / 2, 0, r.height - lh);
+      pane.style.cssText = "left:" + left + "px;top:" + top + "px;width:" + w + "px;height:" + h + "px";
+      paneImg.style.cssText = "width:" + r.width * HOVER + "px;height:" + r.height * HOVER + "px;transform:translate(" + -x * HOVER + "px," + -y * HOVER + "px)";
+      lens.style.cssText = "width:" + lw + "px;height:" + lh + "px;transform:translate(" + x + "px," + y + "px)";
+      lens.hidden = pane.hidden = false;
+    }
+    box.addEventListener("pointermove", function (e) {
+      if (e.pointerType !== "mouse" || e.target.closest("button")) return hidePane();
+      mouse = { x: e.clientX, y: e.clientY }; drawPane();
+    });
+    box.addEventListener("pointerleave", hidePane);
+    window.addEventListener("scroll", drawPane, { passive: true });
+    window.addEventListener("resize", hidePane);
+
+    /* Full screen */
+    var s = 1, x = 0, y = 0;
+    function draw(smooth) {
+      var W = stage.clientWidth, H = stage.clientHeight, nw = img.naturalWidth || W, nh = img.naturalHeight || H;
+      var fit = Math.min(W / nw, H / nh), mx = Math.max(0, (nw * fit * s - W) / 2), my = Math.max(0, (nh * fit * s - H) / 2);
+      if (s > 1) { x = clamp(x, -mx, mx); y = clamp(y, -my, my); } else y = 0; // at normal size x follows a swipe
+      img.style.transition = smooth ? "" : "none";
+      img.style.transform = "translate(" + x + "px," + y + "px) scale(" + s + ")";
+      stage.classList.toggle("is-zoomed", s > 1);
+      $("[data-zoom-by='-1']", dlg).disabled = s <= 1;
+      $("[data-zoom-by='1']", dlg).disabled = s >= MAX;
+    }
+    // Zoom keeping the point under the fingers or pointer still (cx, cy: on the screen; none = the middle)
+    function scaleTo(n, cx, cy, smooth) {
+      var r = stage.getBoundingClientRect(); n = clamp(n, 1, MAX);
+      var px = cx == null ? 0 : cx - r.left - r.width / 2, py = cy == null ? 0 : cy - r.top - r.height / 2;
+      x = px - (px - x) * n / s; y = py - (py - y) * n / s; s = n;
+      if (s === 1) x = y = 0;
+      draw(smooth);
+    }
+    function refresh() {
+      s = 1; x = y = 0; load(img); img.alt = mainImg.alt;
+      $("[data-zoom-count]").textContent = gal.many() ? gal.label() : "";
+      $$("[data-zoom-go]").forEach(function (b) { b.hidden = !gal.many(); });
+      draw(false);
+    }
+    function open() {
+      if (!gal.src() || !dlg.showModal || dlg.open) return;
+      hidePane(); dlg.showModal(); document.body.style.overflow = "hidden"; refresh();
+    }
+    mainImg.addEventListener("click", open);
+    $("[data-zoom-open]").addEventListener("click", open);
+    $("[data-zoom-close]").addEventListener("click", function () { dlg.close(); });
+    dlg.addEventListener("close", function () { document.body.style.overflow = ""; pts = {}; });
+    $$("[data-zoom-by]").forEach(function (b) { b.addEventListener("click", function () { scaleTo(s + 0.75 * b.getAttribute("data-zoom-by"), null, null, true); }); });
+    $$("[data-zoom-go]").forEach(function (b) { b.addEventListener("click", function () { gal.go(+b.getAttribute("data-zoom-go")); }); });
+    dlg.addEventListener("keydown", function (e) {
+      if (e.key === "ArrowLeft" || e.key === "ArrowRight") { if (gal.many()) gal.go(e.key === "ArrowLeft" ? -1 : 1); }
+      else if (e.key === "+" || e.key === "=") scaleTo(s + 0.75, null, null, true);
+      else if (e.key === "-") scaleTo(s - 0.75, null, null, true);
+      else return;
+      e.preventDefault();
+    });
+    stage.addEventListener("wheel", function (e) { e.preventDefault(); scaleTo(s * Math.exp(-clamp(e.deltaY, -100, 100) / 300), e.clientX, e.clientY, false); }, { passive: false });
+    window.addEventListener("resize", function () { if (dlg.open) draw(false); });
+    img.addEventListener("load", function () { if (dlg.open) draw(false); });
+
+    // Fingers (or mouse button) on the photo
+    var pts = {}, start = null, lastTap = null;
+    function grip() { // middle of the touching fingers and how far apart they are
+      var k = Object.keys(pts), a = pts[k[0]], b = pts[k[1]] || a;
+      return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y), n: k.length };
+    }
+    stage.addEventListener("pointerdown", function (e) {
+      if (e.button || Object.keys(pts).length > 1) return;
+      try { stage.setPointerCapture(e.pointerId); } catch (err) { /* pointer already gone */ }
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      if (Object.keys(pts).length === 1) start = { x: e.clientX, y: e.clientY, moved: false, pinch: false };
+      else start.pinch = true;
+    });
+    stage.addEventListener("pointermove", function (e) {
+      if (!pts[e.pointerId]) return;
+      var was = grip(); pts[e.pointerId] = { x: e.clientX, y: e.clientY }; var now = grip();
+      if (Math.hypot(e.clientX - start.x, e.clientY - start.y) > 8) start.moved = true;
+      if (now.n > 1) {
+        x += now.x - was.x; y += now.y - was.y;
+        scaleTo(s * now.d / (was.d || now.d || 1), now.x, now.y, false);
+      } else if (start.moved && (s > 1 || (gal.many() && !start.pinch))) { x += now.x - was.x; y += now.y - was.y; draw(false); }
+    });
+    function lift(e) {
+      if (!pts[e.pointerId]) return;
+      delete pts[e.pointerId];
+      if (Object.keys(pts).length) return;
+      if (s <= 1) { // back to the middle, or on to the next photo after a sideways swipe
+        var dx = e.clientX - start.x, dy = e.clientY - start.y;
+        x = 0; draw(true);
+        if (e.type === "pointerup" && !start.pinch && gal.many() && Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy)) return gal.go(dx < 0 ? 1 : -1);
+      }
+      if (e.type !== "pointerup" || start.moved || start.pinch) { lastTap = null; return; }
+      // One click with a mouse, two quick taps with a finger: zoom in there, or back out
+      var again = lastTap && e.timeStamp - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40;
+      if (e.pointerType === "mouse" || again) { lastTap = null; scaleTo(s > 1 ? 1 : HOVER, e.clientX, e.clientY, true); }
+      else lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    }
+    stage.addEventListener("pointerup", lift);
+    stage.addEventListener("pointercancel", lift);
+
+    return { changed: function () { if (dlg.open) refresh(); else drawPane(); } };
+  }
+
   /* ---------- Overlays ---------- */
   var lastFocus = null;
   function openLayer(el) {
@@ -2240,11 +2378,12 @@
 
       // Gallery
       var cur = 0, allImgs = p.images.length ? p.images : [""], imgs = allImgs;
-      var mainImg = $("[data-pdp-main]");
+      var mainImg = $("[data-pdp-main]"), zoom = null; // zoom: set below, told whenever the photo changes
       function show(i) {
         cur = (i + imgs.length) % imgs.length;
         mainImg.src = imgs[cur]; mainImg.alt = p.name + ", image " + (cur + 1) + " of " + imgs.length;
         $$("[data-pdp-thumbs] .gallery__thumb").forEach(function (t, k) { t.setAttribute("aria-current", String(k === cur)); });
+        if (zoom) zoom.changed();
       }
       // (Re)build the gallery: all photos, or only the chosen colour's photos
       function setGallery(list) {
@@ -2259,6 +2398,12 @@
       var sx = null;
       mainImg.parentNode.addEventListener("touchstart", function (e) { sx = e.touches[0].clientX; }, { passive: true });
       mainImg.parentNode.addEventListener("touchend", function (e) { if (sx === null) return; var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) show(cur + (dx < 0 ? 1 : -1)); sx = null; });
+      zoom = photoZoom(mainImg, {
+        src: function () { return imgs[cur]; },
+        label: function () { return (cur + 1) + " / " + imgs.length; },
+        many: function () { return imgs.length > 1; },
+        go: function (d) { show(cur + d); }
+      });
 
       // Options → chips (generic: works for Wix options and the local catalogue)
       var opts = LIVE ? (p.options || []) : [

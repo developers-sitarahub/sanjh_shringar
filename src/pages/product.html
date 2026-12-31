@@ -52,7 +52,11 @@ ROBOTS: noindex, follow
         <div class="gallery__thumbs" role="group" aria-label="Product images" data-pdp-thumbs></div>
         <div class="gallery__main">
           <img data-pdp-main src="" alt="">
+          <span class="gallery__lens" data-zoom-lens aria-hidden="true" hidden></span>
           <div class="card__tags" data-pdp-tags></div>
+          <button type="button" class="gallery__zoom" data-zoom-open aria-label="View photo full screen"><svg class="icon">
+              <use href="#i-zoom" />
+            </svg></button>
           <button class="gallery__nav gallery__nav--prev" data-gal="-1" aria-label="Previous image"><svg class="icon">
               <use href="#i-left" />
             </svg></button>
@@ -169,6 +173,30 @@ ROBOTS: noindex, follow
   </div>
 </section>
 
+
+<!-- Photo zoom: the enlarged part beside the photo (mouse), and the full-screen viewer (tap or click) -->
+<div class="zoom-pane" data-zoom-pane aria-hidden="true" hidden><img src="data:," alt=""></div>
+<dialog class="zoomer" id="photo-zoom" aria-label="Product photo, full screen">
+  <div class="zoomer__bar">
+    <span class="zoomer__count" data-zoom-count aria-live="polite"></span>
+    <button type="button" class="icon-btn" data-zoom-by="-1" aria-label="Zoom out"><svg class="icon">
+        <use href="#i-minus" />
+      </svg></button>
+    <button type="button" class="icon-btn" data-zoom-by="1" aria-label="Zoom in"><svg class="icon">
+        <use href="#i-plus" />
+      </svg></button>
+    <button type="button" class="icon-btn" data-zoom-close autofocus aria-label="Close full screen photo"><svg class="icon">
+        <use href="#i-x" />
+      </svg></button>
+  </div>
+  <div class="zoomer__stage" data-zoom-stage><img src="data:," alt="" draggable="false"></div>
+  <button type="button" class="gallery__nav gallery__nav--prev" data-zoom-go="-1" aria-label="Previous image"><svg class="icon">
+      <use href="#i-left" />
+    </svg></button>
+  <button type="button" class="gallery__nav gallery__nav--next" data-zoom-go="1" aria-label="Next image"><svg class="icon">
+      <use href="#i-right" />
+    </svg></button>
+</dialog>
 
 <!-- Size guide modal: fixed size chart (same table as policies.html#size-guide) -->
 <dialog class="modal" id="size-guide" aria-labelledby="size-title">
